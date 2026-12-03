@@ -1,0 +1,39 @@
+name: Build Windows app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /target:winexe /optimize+ /codepage:65001 /out:dist/DesktopNotes.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
+          $app = Start-Process dist/DesktopNotes.exe -PassThru
+          Start-Sleep -Seconds 5
+          $app.Refresh()
+          if ($app.HasExited) { throw "App exited unexpectedly: $($app.ExitCode)" }
+          if (-not $app.Responding) { Stop-Process -Id $app.Id; throw 'App not responding' }
+          Stop-Process -Id $app.Id
+          Copy-Item 使用说明.txt dist/
+          Set-Content -Encoding utf8 dist/开始使用.txt '解压后双击 DesktopNotes.exe。点击 × 仅收起，右键托盘图标退出。详细操作见使用说明。'
+          Compress-Archive -Path dist/* -DestinationPath DesktopNotes-Windows.zip
+          (Get-FileHash DesktopNotes-Windows.zip -Algorithm SHA256).Hash.ToLower() + '  DesktopNotes-Windows.zip' | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Publish downloadable build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" DesktopNotes-Windows.zip SHA256SUMS.txt --target "${{ github.sha }}" --title "Windows 试用版 #${{ github.run_number }}" --notes '文字便签：置顶、锁定、自动保存、托盘恢复。已通过 Windows 编译及启动检查，完整桌面交互仍待实测。' --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }
