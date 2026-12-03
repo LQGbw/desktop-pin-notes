@@ -1,0 +1,1 @@
+cc6b5d02cd24566ac0aa4a9e7576bfd3b0d3b7d4c0acad83c86bf94ea8e4beff  dist/DesktopNotes-Mac-arm64.zip

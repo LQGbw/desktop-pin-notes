@@ -28,7 +28,7 @@ GitHub Actions 在 main 更新时使用 Windows 编译器构建，进行启动�
 
 ## Mac v0.2
 
-[下载 Apple 芯片 Mac 版](https://github.com/LQGbw/desktop-pin-notes/releases/tag/mac-v0.2.1)。支持 macOS 13 及以上，解压后打开「文字便签.app」。当前为未公证的预览版。
+[下载 Apple 芯片 Mac 版](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/DesktopNotes-Mac-arm64.zip)。支持 macOS 13 及以上，解压后打开「文字便签.app」。当前为未公证的预览版。
 
 Mac 新增：透明度、六色圆形色板与系统调色盘、悬浮球、角落关闭与删除、普通/置顶层级与本层前后排序。Windows 版暂未同步这些新增功能。
 
