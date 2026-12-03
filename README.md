@@ -1,6 +1,6 @@
 # 桌面文字便签
 
-Windows 桌面便签：多便签、始终置顶、锁定位置和大小、四种颜色、本地自动保存、托盘隐藏与恢复。
+Windows / Mac 桌面便签：多便签、始终置顶、锁定位置和大小、四种颜色、本地自动保存、托盘隐藏与恢复。
 
 ## 下载运行
 
@@ -25,3 +25,11 @@ Windows 桌面便签：多便签、始终置顶、锁定位置和大小、四种
 GitHub Actions 在 main 更新时使用 Windows 编译器构建，进行启动检查并发布下载包。`site/` 为静态介绍页，可挂在现有平台子目录下。
 
 截图、云同步、开机自启和全局快捷键不在本版范围内。
+
+## Mac v0.2
+
+[下载 Apple 芯片 Mac 版](https://github.com/LQGbw/desktop-pin-notes/releases/tag/mac-v0.2.0)。支持 macOS 13 及以上，解压后打开「文字便签.app」。当前为未公证的预览版。
+
+Mac 新增：透明度、六色圆形色板与系统调色盘、悬浮球、角落关闭与删除、普通/置顶层级与本层前后排序。Windows 版暂未同步这些新增功能。
+
+源码在 `macos/`；运行 `bash macos/build.sh` 生成 Apple 芯片应用包。推送 `mac-v*` 标签会通过 GitHub Actions 构建并发布独立 Mac 版本，不改变 Windows 的 latest 下载。

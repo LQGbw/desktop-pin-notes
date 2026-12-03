@@ -2,6 +2,7 @@ name: Build Windows app
 on:
   push:
     branches: [main]
+    paths: ["DesktopNotes.cs", "Start.cmd", "使用说明.txt", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: write

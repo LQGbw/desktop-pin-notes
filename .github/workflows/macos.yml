@@ -1,0 +1,22 @@
+name: Build Mac app
+on:
+  push:
+    tags: ['mac-v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Apple silicon app
+        run: bash macos/build.sh
+      - name: Publish Mac download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME"
+          dist/DesktopNotes-Mac-arm64.zip dist/SHA256SUMS-Mac.txt
+          --title "Mac v0.2 · Apple 芯片"
+          --notes 'Mac 文字便签：置顶、透明度、圆形色板与调色盘、悬浮球、关闭与删除、本层前后排序。支持 Apple 芯片和 macOS 13+。当前为未公证预览版。Windows 版保持独立。'
+          --latest=false
