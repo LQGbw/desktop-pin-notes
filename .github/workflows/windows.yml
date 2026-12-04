@@ -31,10 +31,11 @@ jobs:
           if ($app.HasExited) { throw "App exited unexpectedly: $($app.ExitCode)" }
           if (-not $app.Responding) { Stop-Process -Id $app.Id; throw 'App not responding' }
           [xml]$saved = Get-Content -Raw -Encoding utf8 (Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml')
-          if ($saved.NoteStore.Notes.NoteData.Count -ne 3) { throw 'Note count changed' }
-          if ($saved.NoteStore.Notes.NoteData[0].Style -ne 'pixel' -or $saved.NoteStore.Notes.NoteData[0].Collapsed -ne 'true') { throw 'Pixel bubble state not preserved' }
-          if ($saved.NoteStore.Notes.NoteData[1].Style -ne 'minimal') { throw 'Minimal style not preserved' }
-          if ($saved.NoteStore.Notes.NoteData[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
+          $notes = $saved.SelectNodes('/NoteStore/Notes/NoteData')
+          if ($notes.Count -ne 3) { Write-Host $saved.OuterXml; throw ('Note count changed: ' + $notes.Count) }
+          if ($notes[0].Style -ne 'pixel' -or $notes[0].Collapsed -ne 'true') { throw 'Pixel bubble state not preserved' }
+          if ($notes[1].Style -ne 'minimal') { throw 'Minimal style not preserved' }
+          if ($notes[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
           Stop-Process -Id $app.Id
           Remove-Item Env:STICKY_DATA_DIRECTORY
           Copy-Item 使用说明.txt dist/
