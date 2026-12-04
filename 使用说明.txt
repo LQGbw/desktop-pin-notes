@@ -1,16 +1,16 @@
-﻿桌面便签 · Windows 文字版原型
+﻿Sticky · Windows 文字版原型
 
 启动方法
 1. 将整个 ZIP 解压到一个文件夹，不要直接在压缩包里运行。
 2. 双击 Start.cmd。它会用电脑本机的 .NET Framework 编译器构建并启动便签。
 3. 首次启动后，可在以下位置找到生成的程序，给它创建桌面快捷方式即可：
-   %LOCALAPPDATA%\DesktopNotes\bin\DesktopNotes.exe
+   %LOCALAPPDATA%\DesktopNotes\bin\Sticky.exe
    此后直接打开该程序，无需再次编译。
 
 系统条件
 面向 Windows 10 / 11，要求电脑有 .NET Framework 4.x 编译器。
 不需要 Python、Node.js、账号或联网；不需要管理员权限。
-源码包包含启动脚本；GitHub 发布包包含 DesktopNotes.exe。当前程序未签名。
+源码包包含启动脚本；GitHub 发布包包含 Sticky.exe。当前程序未签名。
 GitHub 发布包经过 Windows 编译与启动检查，完整交互仍需实际设备验证。
 
 使用方法
@@ -41,3 +41,5 @@ GitHub 发布包经过 Windows 编译与启动检查，完整交互仍需实际�
 已检查源码、启动脚本的文件引用和压缩包完整性。
 仍需在 Windows 验证：中文输入、跨应用置顶、拖动与缩放、
 锁定、托盘恢复、关闭后重新启动的数据恢复，以及多屏和高 DPI 显示。
+
+Sticky v0.3：点击 ◈ 缩成悬浮球，单击球展开，拖动可移动，右键可关闭或删除。··· → 便签样式可选经典纸条、极简白、蓝紫像素。样式、球位置与缩球状态自动保存。升级沿用原数据目录。

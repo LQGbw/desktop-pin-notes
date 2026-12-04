@@ -17,6 +17,6 @@ jobs:
         run: >-
           gh release create "$GITHUB_REF_NAME"
           dist/DesktopNotes-Mac-arm64.zip dist/SHA256SUMS-Mac.txt
-          --title "Mac v0.2 · Apple 芯片"
-          --notes 'Mac 文字便签：置顶、透明度、圆形色板与调色盘、悬浮球、关闭与删除、本层前后排序。支持 Apple 芯片和 macOS 13+。当前为未公证预览版。Windows 版保持独立。'
+          --title "Sticky v0.3 · Apple 芯片"
+          --notes 'Sticky Mac：可选经典纸条、极简白、蓝紫像素三套样式，重新设计悬浮球。置顶、透明度、圆形色板与调色盘、悬浮球、关闭与删除、本层前后排序。支持 Apple 芯片和 macOS 13+。当前为未公证预览版。Windows 版保持独立。'
           --latest=false

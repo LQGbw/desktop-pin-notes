@@ -19,16 +19,26 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $compiler /nologo /target:winexe /optimize+ /codepage:65001 /out:dist/DesktopNotes.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs
+          & $compiler /nologo /target:winexe /optimize+ /codepage:65001 /out:dist/Sticky.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
-          $app = Start-Process dist/DesktopNotes.exe -PassThru
+          $env:STICKY_DATA_DIRECTORY = Join-Path $env:RUNNER_TEMP 'sticky-smoke'
+          New-Item -ItemType Directory -Force $env:STICKY_DATA_DIRECTORY | Out-Null
+          $fixture = '<NoteStore><Notes><NoteData><Text>像素便签</Text><Style>pixel</Style><Collapsed>true</Collapsed><Pinned>true</Pinned></NoteData><NoteData><Text>极简便签</Text><Style>minimal</Style><Collapsed>false</Collapsed></NoteData><NoteData><Text>旧版内容</Text></NoteData></Notes></NoteStore>'
+          [IO.File]::WriteAllText((Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml'), $fixture)
+          $app = Start-Process dist/Sticky.exe -PassThru
           Start-Sleep -Seconds 5
           $app.Refresh()
           if ($app.HasExited) { throw "App exited unexpectedly: $($app.ExitCode)" }
           if (-not $app.Responding) { Stop-Process -Id $app.Id; throw 'App not responding' }
+          [xml]$saved = Get-Content -Raw -Encoding utf8 (Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml')
+          if ($saved.NoteStore.Notes.NoteData.Count -ne 3) { throw 'Note count changed' }
+          if ($saved.NoteStore.Notes.NoteData[0].Style -ne 'pixel' -or $saved.NoteStore.Notes.NoteData[0].Collapsed -ne 'true') { throw 'Pixel bubble state not preserved' }
+          if ($saved.NoteStore.Notes.NoteData[1].Style -ne 'minimal') { throw 'Minimal style not preserved' }
+          if ($saved.NoteStore.Notes.NoteData[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
           Stop-Process -Id $app.Id
+          Remove-Item Env:STICKY_DATA_DIRECTORY
           Copy-Item 使用说明.txt dist/
-          Set-Content -Encoding utf8 dist/开始使用.txt '解压后双击 DesktopNotes.exe。点击 × 仅收起，右键托盘图标退出。详细操作见使用说明。'
+          Set-Content -Encoding utf8 dist/开始使用.txt '解压后双击 Sticky.exe。点击 × 仅收起，右键托盘图标退出。详细操作见使用说明。'
           Compress-Archive -Path dist/* -DestinationPath DesktopNotes-Windows.zip
           (Get-FileHash DesktopNotes-Windows.zip -Algorithm SHA256).Hash.ToLower() + '  DesktopNotes-Windows.zip' | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Publish downloadable build
@@ -36,5 +46,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" DesktopNotes-Windows.zip SHA256SUMS.txt --target "${{ github.sha }}" --title "Windows 试用版 #${{ github.run_number }}" --notes '文字便签：置顶、锁定、自动保存、托盘恢复。已通过 Windows 编译及启动检查，完整桌面交互仍待实测。' --latest
+          gh release create "build-${{ github.run_number }}" DesktopNotes-Windows.zip SHA256SUMS.txt --target "${{ github.sha }}" --title "Sticky v0.3 · Windows #${{ github.run_number }}" --notes 'Sticky：三套可选样式、悬浮球、置顶、锁定、自动保存与托盘恢复。已通过 Windows 编译及启动检查，完整桌面交互仍待实测。' --latest
           if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }

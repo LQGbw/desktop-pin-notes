@@ -10,6 +10,7 @@ struct Note: Codable {
     var pinned = true
     var locked = false
     var color = 0
+    var style: String?
     var opacity: Double?
     var customColor: [Double]?
     var collapsed: Bool?
@@ -28,7 +29,7 @@ final class NotesApp: NSObject, NSApplicationDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem(); main.addItem(appItem)
         let appMenu = NSMenu(); appItem.submenu = appMenu
-        appMenu.addItem(withTitle: "退出文字便签", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出Sticky", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = NSMenuItem(title: "便签", action: nil, keyEquivalent: ""); main.addItem(file)
         let fileMenu = NSMenu(); file.submenu = fileMenu
         fileMenu.addItem(item("新建便签", #selector(newNote), key: "n"))
@@ -43,14 +44,14 @@ final class NotesApp: NSObject, NSApplicationDelegate {
         editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         NSApp.mainMenu = main
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "note.text", accessibilityDescription: "文字便签")
-        status.button?.toolTip = "文字便签"
+        status.button?.image = NSImage(systemSymbolName: "note.text", accessibilityDescription: "Sticky")
+        status.button?.toolTip = "Sticky"
         let menu = NSMenu()
         menu.addItem(item("新建便签", #selector(newNote)))
         menu.addItem(item("显示全部", #selector(showAll)))
         menu.addItem(item("隐藏全部", #selector(hideAll)))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出文字便签", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "退出Sticky", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
         if FileManager.default.fileExists(atPath: dataURL.path) {
             do {
@@ -126,6 +127,21 @@ final class ColorDot: NSButton {
     }
 }
 
+final class NoteSurface: NSView {
+    var pixel = false
+    override func draw(_ dirtyRect: NSRect) {
+        guard pixel else { return }
+        NSColor(srgbRed: 0.37, green: 0.41, blue: 0.8, alpha: 0.5).setFill()
+        for x in stride(from: 5, to: Int(bounds.width), by: 8) {
+            for y in stride(from: max(0, Int(bounds.height) - 38), to: Int(bounds.height), by: 8) {
+                NSRect(x: x, y: y, width: 2, height: 2).fill()
+            }
+        }
+        NSColor(srgbRed: 0.5, green: 0.54, blue: 0.95, alpha: 1).setStroke()
+        let border = NSBezierPath(rect: bounds.insetBy(dx: 1,dy: 1)); border.lineWidth = 2; border.stroke()
+    }
+}
+
 final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -138,6 +154,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     let popover = NSPopover()
     let opacityLabel = NSTextField(labelWithString: "")
     let opacitySlider = NSSlider(value: 100, minValue: 30, maxValue: 100, target: nil, action: nil)
+    let styleSelect = NSPopUpButton()
     let layerSelect = NSPopUpButton()
     let lockButton = NSButton(checkboxWithTitle: "锁定位置和大小", target: nil, action: nil)
     var dots: [ColorDot] = []
@@ -149,19 +166,22 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         NSColor(red: 0.961, green: 0.878, blue: 0.914, alpha: 1),
         NSColor(red: 0.91, green: 0.88, blue: 0.98, alpha: 1),
         NSColor(red: 0.97, green: 0.97, blue: 0.95, alpha: 1)]
+    var selectedStyle: String { ["classic", "minimal", "pixel"].contains(note.style ?? "") ? note.style! : "classic" }
     var currentColor: NSColor {
+        if selectedStyle == "pixel" { return NSColor(srgbRed: 0.055, green: 0.065, blue: 0.11, alpha: 1) }
+        if selectedStyle == "minimal" { return NSColor(srgbRed: 0.97, green: 0.98, blue: 0.99, alpha: 1) }
         if let c = note.customColor, c.count == 3 { return NSColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: 1) }
         return colors[max(0, min(note.color, colors.count - 1))]
     }
     init(owner: NotesApp, note: Note) {
         self.owner = owner; self.note = note
         super.init(contentRect: NSRect(x: note.x, y: note.y, width: max(300, note.width), height: max(220, note.height)), styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
-        title = "文字便签"; titlebarAppearsTransparent = true; isReleasedWhenClosed = false
+        title = "Sticky"; titlebarAppearsTransparent = true; isReleasedWhenClosed = false
         appearance = NSAppearance(named: .aqua); minSize = NSSize(width: 300, height: 240)
         // Keep the panel editable without activating the app or leaving a full-screen Space.
         hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let root = NSView(); contentView = root
+        let root = NoteSurface(); contentView = root
         let add = icon("plus", "新建便签", #selector(addNote))
         configure(pin, "pin.fill", "置顶", #selector(togglePin))
         configure(settings, "slider.horizontal.3", "外观与层级", #selector(openSettings))
@@ -197,11 +217,16 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         let button = NSButton(); configure(button, symbol, label, action); return button
     }
     func buildSettings() {
-        let controller = NSViewController(); controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 320))
+        let controller = NSViewController(); controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 390))
         let stack = NSStackView(); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 13
         stack.translatesAutoresizingMaskIntoConstraints = false; controller.view.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor, constant: 18), stack.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -18), stack.topAnchor.constraint(equalTo: controller.view.topAnchor, constant: 18)])
         let heading = NSTextField(labelWithString: "外观与层级"); heading.font = .boldSystemFont(ofSize: 14); stack.addArrangedSubview(heading)
+        let styleLabel = NSTextField(labelWithString: "便签样式 · 每张独立保存")
+        styleLabel.font = .systemFont(ofSize: 12); stack.addArrangedSubview(styleLabel)
+        styleSelect.addItems(withTitles: ["经典纸条", "极简白", "蓝紫像素"])
+        styleSelect.target = self; styleSelect.action = #selector(changeStyle)
+        styleSelect.setAccessibilityLabel("便签样式"); stack.addArrangedSubview(styleSelect)
         let palette = NSStackView(); palette.spacing = 5
         for (i, color) in colors.enumerated() {
             let dot = ColorDot(); dot.swatch = color; dot.tag = i; dot.target = self; dot.action = #selector(pickColor(_:)); dot.isBordered = false
@@ -222,7 +247,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         front.bezelStyle = .rounded; back.bezelStyle = .rounded
         let order = NSStackView(views: [front, back]); order.spacing = 8; stack.addArrangedSubview(order)
         lockButton.target = self; lockButton.action = #selector(toggleLock); stack.addArrangedSubview(lockButton)
-        popover.contentViewController = controller; popover.contentSize = NSSize(width: 300, height: 320); popover.behavior = .transient
+        popover.contentViewController = controller; popover.contentSize = NSSize(width: 300, height: 390); popover.behavior = .transient
     }
     func snapshot() -> Note {
         note.text = editor.string
@@ -239,10 +264,14 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         setFrame(rect, display: true)
     }
     func refresh() {
+        appearance = NSAppearance(named: selectedStyle == "pixel" ? .darkAqua : .aqua)
         let color = currentColor; backgroundColor = color; editor.backgroundColor = color; editor.enclosingScrollView?.backgroundColor = color
         let rgb = color.usingColorSpace(.sRGB) ?? color
         let dark = (rgb.redComponent * 0.2126 + rgb.greenComponent * 0.7152 + rgb.blueComponent * 0.0722) < 0.4
-        let ink: NSColor = dark ? .white : NSColor(white: 0.2, alpha: 1)
+        let ink: NSColor = selectedStyle == "pixel" ? NSColor(srgbRed: 0.72, green: 0.74, blue: 1, alpha: 1) : (dark ? .white : NSColor(white: 0.2, alpha: 1))
+        editor.font = selectedStyle == "pixel" ? .monospacedSystemFont(ofSize: 17, weight: .regular) : .systemFont(ofSize: 17)
+        if let surface = contentView as? NoteSurface { surface.pixel = selectedStyle == "pixel"; surface.needsDisplay = true }
+        styleSelect.selectItem(at: ["classic", "minimal", "pixel"].firstIndex(of: selectedStyle) ?? 0)
         editor.textColor = ink; editor.insertionPointColor = ink; footer.textColor = ink.withAlphaComponent(0.65)
         contentView?.subviews.compactMap { $0 as? NSStackView }.forEach { row in row.arrangedSubviews.compactMap { $0 as? NSButton }.forEach { $0.contentTintColor = ink } }
         level = note.pinned ? .floating : .normal; alphaValue = max(0.3, min(1, note.opacity ?? 1))
@@ -250,11 +279,12 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         pin.toolTip = note.pinned ? "已置顶 · 点击取消" : "置顶"; pin.setAccessibilityLabel(note.pinned ? "取消置顶" : "置顶")
         isMovable = !note.locked
         if note.locked { styleMask.remove(.resizable) } else { styleMask.insert(.resizable) }
-        title = note.locked ? "文字便签 · 已锁定" : "文字便签"
+        title = note.locked ? "Sticky · 已锁定" : "Sticky"
         opacityLabel.stringValue = "不透明度  \(Int(alphaValue * 100))%"
         opacitySlider.doubleValue = alphaValue * 100; layerSelect.selectItem(at: note.pinned ? 1 : 0)
         lockButton.state = note.locked ? .on : .off
         for (index, dot) in dots.enumerated() { dot.selected = note.customColor == nil && index == note.color; dot.needsDisplay = true }
+        bubble?.level = note.pinned ? .floating : .normal
         bubble?.contentView?.needsDisplay = true
     }
     func showSavedState() { if note.collapsed == true { collapse() } else { makeKeyAndOrderFront(nil) } }
@@ -273,7 +303,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     @objc func togglePin() { note.pinned.toggle(); refresh(); owner.changed() }
     @objc func toggleLock() { note.locked.toggle(); refresh(); owner.changed() }
     @objc func openSettings() { if popover.isShown { popover.close() } else { popover.show(relativeTo: settings.bounds, of: settings, preferredEdge: .maxY) } }
-    @objc func pickColor(_ sender: NSButton) { note.color = sender.tag; note.customColor = nil; refresh(); owner.changed() }
+    @objc func changeStyle() { note.style = ["classic", "minimal", "pixel"][styleSelect.indexOfSelectedItem]; refresh(); owner.changed() }
+    @objc func pickColor(_ sender: NSButton) { note.style = "classic"; note.color = sender.tag; note.customColor = nil; refresh(); owner.changed() }
     @objc func customColor() {
         let panel = NSColorPanel.shared; panel.color = currentColor; panel.showsAlpha = false
         panel.setTarget(self); panel.setAction(#selector(colorChanged(_:))); panel.isContinuous = true
@@ -281,7 +312,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     @objc func colorChanged(_ sender: NSColorPanel) {
         guard let color = sender.color.usingColorSpace(.sRGB) else { return }
-        note.customColor = [color.redComponent, color.greenComponent, color.blueComponent]; refresh(); owner.changed()
+        note.style = "classic"; note.customColor = [color.redComponent, color.greenComponent, color.blueComponent]; refresh(); owner.changed()
     }
     @objc func changeOpacity() { note.opacity = opacitySlider.doubleValue / 100; refresh(); owner.changed() }
     @objc func changeLayer() { note.pinned = layerSelect.indexOfSelectedItem == 1; refresh(); owner.changed() }
@@ -299,29 +330,45 @@ final class BubbleWindow: NSPanel {
     init(noteWindow: NoteWindow) {
         self.noteWindow = noteWindow
         let origin = NSPoint(x: noteWindow.note.ballX ?? noteWindow.frame.maxX - 60, y: noteWindow.note.ballY ?? noteWindow.frame.maxY - 60)
-        super.init(contentRect: NSRect(origin: origin, size: NSSize(width: 56, height: 56)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        isOpaque = false; backgroundColor = .clear; hasShadow = true; level = .floating; isReleasedWhenClosed = false
+        super.init(contentRect: NSRect(origin: origin, size: NSSize(width: 48, height: 48)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false; backgroundColor = .clear; hasShadow = true; level = noteWindow.note.pinned ? .floating : .normal; isReleasedWhenClosed = false
         hidesOnDeactivate = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let view = BubbleView(); view.noteWindow = noteWindow; contentView = view
         view.toolTip = "单击展开 · 拖动移动 · 右键关闭"
-        view.setAccessibilityElement(true); view.setAccessibilityRole(.button); view.setAccessibilityLabel("展开文字便签")
+        view.setAccessibilityElement(true); view.setAccessibilityRole(.button); view.setAccessibilityLabel("展开Sticky")
     }
     func keepOnScreen() {
         let area = (NSScreen.screens.first { $0.visibleFrame.intersects(frame) } ?? NSScreen.main)?.visibleFrame
         guard let area = area else { return }
-        setFrameOrigin(NSPoint(x: max(area.minX, min(frame.minX, area.maxX - 56)), y: max(area.minY, min(frame.minY, area.maxY - 56))))
+        setFrameOrigin(NSPoint(x: max(area.minX, min(frame.minX, area.maxX - frame.width)), y: max(area.minY, min(frame.minY, area.maxY - frame.height))))
     }
 }
 final class BubbleView: NSView {
     weak var noteWindow: NoteWindow?
     var start = NSPoint.zero; var origin = NSPoint.zero; var moved = false
     override func draw(_ dirtyRect: NSRect) {
-        (noteWindow?.currentColor ?? .yellow).setFill(); NSBezierPath(ovalIn: bounds.insetBy(dx: 2, dy: 2)).fill()
-        NSColor.black.withAlphaComponent(0.15).setStroke(); NSBezierPath(ovalIn: bounds.insetBy(dx: 2, dy: 2)).stroke()
+        let pixel = noteWindow?.selectedStyle == "pixel"
+        let face = bounds.insetBy(dx: 4, dy: 4)
+        let shape = NSBezierPath(roundedRect: face, xRadius: pixel ? 2 : 13, yRadius: pixel ? 2 : 13)
+        (noteWindow?.currentColor ?? .white).setFill(); shape.fill()
+        let ink = pixel ? NSColor(srgbRed: 0.64, green: 0.67, blue: 1, alpha: 1) : NSColor(white: 0.25, alpha: 1)
         let color = noteWindow?.currentColor.usingColorSpace(.sRGB) ?? .white
-        let dark = color.redComponent * 0.2126 + color.greenComponent * 0.7152 + color.blueComponent * 0.0722 < 0.4
-        let string = NSAttributedString(string: "记", attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .medium), .foregroundColor: dark ? NSColor.white : NSColor.darkGray])
-        let size = string.size(); string.draw(at: NSPoint(x: (bounds.width-size.width)/2, y: (bounds.height-size.height)/2))
+        let dark = color.redComponent + color.greenComponent + color.blueComponent < 1.2
+        let accent = dark && !pixel ? NSColor.white : ink
+        accent.withAlphaComponent(0.35).setStroke(); shape.lineWidth = pixel ? 2 : 1; shape.stroke()
+        accent.setStroke(); accent.setFill()
+        if pixel {
+            let glyph = ["11111", "10001", "10101", "10101", "10001", "11111"]
+            for (y, row) in glyph.enumerated() { for (x, cell) in row.enumerated() where cell == "1" {
+                NSRect(x: 16 + x * 3, y: 30 - y * 3, width: 3, height: 3).fill()
+            }}
+            NSRect(x: 33, y: 11, width: 3, height: 3).fill()
+        } else {
+            let paper = NSBezierPath(roundedRect: NSRect(x: 15, y: 13, width: 18, height: 23), xRadius: 3, yRadius: 3)
+            paper.lineWidth = 1.6; paper.stroke()
+            let lines = NSBezierPath(); lines.lineWidth = 1.6
+            for (y, width) in [(29,10), (24,10), (19,6)] { lines.move(to: NSPoint(x: 19,y: y)); lines.line(to: NSPoint(x: 19+width,y: y)) }; lines.stroke()
+        }
     }
     override func mouseDown(with event: NSEvent) { start = NSEvent.mouseLocation; origin = window?.frame.origin ?? .zero; moved = false }
     override func mouseDragged(with event: NSEvent) {
