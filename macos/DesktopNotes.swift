@@ -76,7 +76,7 @@ final class NotesApp: NSObject, NSApplicationDelegate {
         create(note); changed()
     }
     func create(_ note: Note) { let window = NoteWindow(owner: self, note: note); notes.append(window); window.showSavedState() }
-    @objc func showAll() { notes.forEach { $0.expand() }; NSApp.activate(ignoringOtherApps: true) }
+    @objc func showAll() { notes.forEach { $0.expand() } }
     @objc func hideAll() { _ = save(); notes.forEach { $0.hideNote() } }
     func changed() {
         pending?.cancel()
@@ -126,7 +126,9 @@ final class ColorDot: NSButton {
     }
 }
 
-final class NoteWindow: NSWindow, NSWindowDelegate, NSTextViewDelegate {
+final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
     unowned let owner: NotesApp
     var note: Note
     let editor = NSTextView()
@@ -153,9 +155,11 @@ final class NoteWindow: NSWindow, NSWindowDelegate, NSTextViewDelegate {
     }
     init(owner: NotesApp, note: Note) {
         self.owner = owner; self.note = note
-        super.init(contentRect: NSRect(x: note.x, y: note.y, width: max(300, note.width), height: max(220, note.height)), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: note.x, y: note.y, width: max(300, note.width), height: max(220, note.height)), styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "文字便签"; titlebarAppearsTransparent = true; isReleasedWhenClosed = false
         appearance = NSAppearance(named: .aqua); minSize = NSSize(width: 300, height: 240)
+        // Keep the panel editable without activating the app or leaving a full-screen Space.
+        hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let root = NSView(); contentView = root
         let add = icon("plus", "新建便签", #selector(addNote))

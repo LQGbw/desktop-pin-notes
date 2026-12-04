@@ -7,7 +7,7 @@ python3 - <<'PY'
 import plistlib
 from pathlib import Path
 p=Path('dist/mac/文字便签.app/Contents/Info.plist')
-p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'文字便签','CFBundleDisplayName':'文字便签','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.2.1','CFBundleVersion':'3','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication'}))
+p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'文字便签','CFBundleDisplayName':'文字便签','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.2.2','CFBundleVersion':'4','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication'}))
 PY
 codesign --force --deep --sign - dist/mac/文字便签.app
 codesign --verify --deep --strict dist/mac/文字便签.app

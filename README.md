@@ -26,10 +26,12 @@ GitHub Actions 在 main 更新时使用 Windows 编译器构建，进行启动�
 
 截图、云同步、开机自启和全局快捷键不在本版范围内。
 
-## Mac v0.2
+## Mac v0.2.2
 
 [下载 Apple 芯片 Mac 版](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/DesktopNotes-Mac-arm64.zip)。支持 macOS 13 及以上，解压后打开「文字便签.app」。当前为未公证的预览版。
 
 Mac 新增：透明度、六色圆形色板与系统调色盘、悬浮球、角落关闭与删除、普通/置顶层级与本层前后排序。Windows 版暂未同步这些新增功能。
 
 源码在 `macos/`；运行 `bash macos/build.sh` 生成 Apple 芯片应用包。推送 `mac-v*` 标签会通过 GitHub Actions 构建并发布独立 Mac 版本，不改变 Windows 的 latest 下载。
+
+Mac v0.2.2 使用非激活浮动面板支持全屏空间；菜单栏“显示全部”不再主动切换应用。顶部菜单栏隐藏时把鼠标移到屏幕最上沿。普通层不保证覆盖全屏应用。
