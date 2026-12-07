@@ -470,7 +470,7 @@ class NoteWindow : Form {
     void DragEnd(object sender, MouseEventArgs e) {
         if (!edgeMoving) return; edgeMoving=false; ((Control)sender).Capture=false; FinishEdgeDrag();
     }
-    void CaptureBounds() { if (!ready) return; Data.X = Left; Data.Y = Top; Data.Width = Width; Data.Height = Height; app.Changed(); }
+    void CaptureBounds() { if (!ready || motionOrigin.HasValue) return; Data.X = Left; Data.Y = Top; Data.Width = Width; Data.Height = Height; app.Changed(); }
     internal void EnsureVisible() {
         Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
         Size = new Size(Math.Min(Width,area.Width), Math.Min(Height,area.Height));
@@ -581,17 +581,23 @@ class NoteWindow : Form {
             edgeTab.Bounds=Data.EdgeDock=="top"?new Rectangle(Left+Width/2-24,area.Top,48,9):new Rectangle(Data.EdgeDock=="left"?area.Left:area.Right-9,Top+Height/2-24,9,48);
         } finally { edgeApplying=false; }
     }
-    void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } Opacity=1; }
+    Point? motionOrigin;
+    void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } if(motionOrigin.HasValue) { Location=motionOrigin.Value; motionOrigin=null; } Opacity=1; }
     void Fade(bool show,Action finished) {
         CancelFade();
         if(!SystemInformation.IsMenuAnimationEnabled) { if(show) Show(); if(finished!=null) finished(); return; }
-        if(show) { Opacity=0; Show(); }
+        Point origin=Location; motionOrigin=origin;
+        int dx=Data.EdgeDock=="left" ? -64 : Data.EdgeDock=="right" ? 64 : 0;
+        int dy=Data.EdgeDock=="top" ? -64 : 0;
+        if(show) { Location=new Point(origin.X+dx,origin.Y+dy); Opacity=0; Show(); }
         var clock=System.Diagnostics.Stopwatch.StartNew();
         motionTimer=new System.Windows.Forms.Timer { Interval=16 };
         motionTimer.Tick+=delegate {
-            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/160), eased=1-Math.Pow(1-t,3);
+            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/220), eased=1-Math.Pow(1-t,3);
+            double progress=show ? 1-eased:eased;
+            Location=new Point(origin.X+(int)(dx*progress),origin.Y+(int)(dy*progress));
             Opacity=show ? eased:1-eased;
-            if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Opacity=1; }
+            if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Location=origin; motionOrigin=null; Opacity=1; }
         }; motionTimer.Start();
     }
     void BeginFollow(bool appMode) {
@@ -617,7 +623,7 @@ class NoteWindow : Form {
         UnbindWindow(); Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
     }
     void StartEdgeDock() {
-        PositionEdge(); edgeOutsideSince=null;
+        CancelFade(); PositionEdge(); if(Visible) Fade(true,null); edgeOutsideSince=null;
         if(edgeTimer==null) { edgeTimer=new System.Windows.Forms.Timer { Interval=120 }; edgeTimer.Tick+=delegate { EdgeTick(); }; }
         edgeTimer.Start();
     }
