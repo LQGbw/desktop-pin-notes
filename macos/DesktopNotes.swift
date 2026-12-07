@@ -863,7 +863,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDel
         else { tab=NSRect(x:edge=="left" ? area.minX:area.maxX-9,y:r.midY-24,width:9,height:48) }
         edgeTab?.setFrame(tab,display:true)
     }
-    func startEdgeDock() { cancelFade(); positionEdge(); if isVisible { fade(show:true) }; edgeOutsideSince=nil; ensureEdgeTimer() }
+    func startEdgeDock() { cancelFade(); positionEdge(); if isVisible { fade(show:true,docking:true) }; edgeOutsideSince=nil; ensureEdgeTimer() }
     func stopEdgeDock() { cancelFade(); edgeTimer?.invalidate(); edgeTimer=nil; edgeTab?.orderOut(nil); edgeHidden=false; edgeOutsideSince=nil; edgeDragPending=false }
     func edgeTick(now:Date=Date(),point:NSPoint=NSEvent.mouseLocation,buttons:Int=Int(NSEvent.pressedMouseButtons)) {
         if edgeDragPending { if buttons==0 { finishEdgeDrag() }; return }
@@ -895,7 +895,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDel
         if let origin=motionOrigin { motionMove(origin); motionOrigin=nil }
         alphaValue=max(0.3,min(1,note.opacity ?? 1))
     }
-    func fade(show:Bool, completion:(()->Void)?=nil) {
+    // Damped spring for attachment; complete travel for hiding, no initial opacity flash.
+    static func springOffset(_ t:Double)->Double { t>=1 ? 0:exp(-7*t)*cos(10*t) }
+    func fade(show:Bool, docking:Bool=false, completion:(()->Void)?=nil) {
         cancelFade()
         let opacity=max(0.3,min(1,note.opacity ?? 1))
         guard motionEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
@@ -903,18 +905,18 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDel
         }
         let generation=fadeGeneration; fading=true
         let origin=frame.origin; motionOrigin=origin
-        let dx:CGFloat = note.edgeDock == "left" ? -64 : note.edgeDock == "right" ? 64 : 0
-        let dy:CGFloat = note.edgeDock == "top" ? 64 : 0
-        if show { motionMove(NSPoint(x:origin.x+dx,y:origin.y+dy)) }
-        if show { alphaValue=0; orderFrontRegardless() }
+        let distance:CGFloat = docking ? -18 : (note.edgeDock == "top" ? frame.height:frame.width)+12
+        let dx:CGFloat = note.edgeDock == "left" ? -distance : note.edgeDock == "right" ? distance : 0
+        let dy:CGFloat = note.edgeDock == "top" ? distance : 0
+        if show { motionMove(NSPoint(x:origin.x+dx,y:origin.y+dy)); orderFrontRegardless() }
         let started=ProcessInfo.processInfo.systemUptime
         let timer=Timer(timeInterval:0.016,repeats:true) { [weak self] timer in
             guard let self=self, self.fadeGeneration==generation else { timer.invalidate(); return }
-            let t=min(1,(ProcessInfo.processInfo.systemUptime-started)/0.22)
-            let eased=1-pow(1-t,3)
-            let progress=show ? 1-eased:eased
+            let t=min(1,(ProcessInfo.processInfo.systemUptime-started)/(show ? 0.46:0.36))
+            // Limit rebound to twelve points, even with very large notes.
+            let progress:Double = show ? max(-12/max(1,abs(Double(distance))),Self.springOffset(t)) : t*t*(3-2*t)
             self.motionMove(NSPoint(x:origin.x+dx*progress,y:origin.y+dy*progress))
-            self.alphaValue=opacity*(show ? eased:1-eased)
+            self.alphaValue=opacity
             if t>=1 {
                 timer.invalidate(); self.fadeTimer=nil; self.fading=false
                 completion?(); self.motionMove(origin); self.motionOrigin=nil; self.alphaValue=opacity

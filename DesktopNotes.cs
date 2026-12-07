@@ -583,20 +583,21 @@ class NoteWindow : Form {
     }
     Point? motionOrigin;
     void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } if(motionOrigin.HasValue) { Location=motionOrigin.Value; motionOrigin=null; } Opacity=1; }
-    void Fade(bool show,Action finished) {
+    void Fade(bool show,Action finished,bool docking=false) {
         CancelFade();
         if(!SystemInformation.IsMenuAnimationEnabled) { if(show) Show(); if(finished!=null) finished(); return; }
         Point origin=Location; motionOrigin=origin;
-        int dx=Data.EdgeDock=="left" ? -64 : Data.EdgeDock=="right" ? 64 : 0;
-        int dy=Data.EdgeDock=="top" ? -64 : 0;
-        if(show) { Location=new Point(origin.X+dx,origin.Y+dy); Opacity=0; Show(); }
+        int distance=docking ? -18 : (Data.EdgeDock=="top" ? Height:Width)+12;
+        int dx=Data.EdgeDock=="left" ? -distance : Data.EdgeDock=="right" ? distance : 0;
+        int dy=Data.EdgeDock=="top" ? -distance : 0;
+        if(show) { Location=new Point(origin.X+dx,origin.Y+dy); Opacity=1; Show(); }
         var clock=System.Diagnostics.Stopwatch.StartNew();
         motionTimer=new System.Windows.Forms.Timer { Interval=16 };
         motionTimer.Tick+=delegate {
-            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/220), eased=1-Math.Pow(1-t,3);
-            double progress=show ? 1-eased:eased;
+            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(show ? 460:360));
+            double progress=show ? (t>=1 ? 0:Math.Max(-12.0/Math.Max(1,Math.Abs(distance)),Math.Exp(-7*t)*Math.Cos(10*t))) : t*t*(3-2*t);
             Location=new Point(origin.X+(int)(dx*progress),origin.Y+(int)(dy*progress));
-            Opacity=show ? eased:1-eased;
+            Opacity=1;
             if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Location=origin; motionOrigin=null; Opacity=1; }
         }; motionTimer.Start();
     }
@@ -623,7 +624,7 @@ class NoteWindow : Form {
         UnbindWindow(); Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
     }
     void StartEdgeDock() {
-        CancelFade(); PositionEdge(); if(Visible) Fade(true,null); edgeOutsideSince=null;
+        CancelFade(); PositionEdge(); if(Visible) Fade(true,null,true); edgeOutsideSince=null;
         if(edgeTimer==null) { edgeTimer=new System.Windows.Forms.Timer { Interval=120 }; edgeTimer.Tick+=delegate { EdgeTick(); }; }
         edgeTimer.Start();
     }
