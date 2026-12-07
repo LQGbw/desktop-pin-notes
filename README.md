@@ -1,65 +1,101 @@
-# Sticky
+# Sticky — Windows / macOS 桌面便签 · Desktop Sticky Notes
 
-Windows / macOS 桌面文字便签。当前版本 **0.4.1**。Mac（Apple 芯片）与 Windows 安装包可在 [Releases](https://github.com/LQGbw/desktop-pin-notes/releases/tag/v0.4.1) 下载。
+轻量桌面文字便签工具：**窗口置顶、屏幕边缘吸附、悬浮球、Markdown 排版、五种材质和本地自动保存**。无需账号，适合待办、会议记录、学习笔记和随手记灵感。
 
-## 0.5.0 开发预览：窗口跟随与动效
+Sticky is a native desktop sticky notes app for **Windows and macOS**, with always-on-top notes, screen-edge docking, floating bubbles, Markdown formatting and local autosave. No account or cloud service required.
 
-- 右键 → 便签操作 → **绑定窗口…** 或 **跟随 App…**，在 10 秒内切换到目标窗口。未选择会取消。
-- 绑定窗口：只跟随选中的窗口；跟随 App：跟随同一进程当前聚焦的窗口。目标默认贴在便签后方，便签位于窗口右上角内部；拖动便签可调整相对位置。
-- 目标移动时保持偏移；目标最小化、隐藏或切到其他 App 时隐藏，回到目标恢复。目标关闭（窗口模式）或 App 退出后解除绑定。
-- 右键 → **取消窗口跟随**；屏幕贴边与窗口绑定互斥。锁定时不可开始绑定，但已有绑定仍跟随目标。
-- 手动关闭或缩成悬浮球会暂停跟随，展开恢复。绑定只在本次运行有效，重启不自动绑定；内容和普通便签位置照常保存。
-- Mac 首次使用需手动允许 Sticky 的辅助功能权限。应用只读窗口位置、尺寸、最小化状态，不读取目标窗口正文，不移动目标窗口。拒绝权限不影响普通便签和屏幕贴边。
-- Windows 使用原生窗口句柄，不需要额外开启辅助功能权限；多进程 App 只跟随所选进程中的窗口，管理员窗口/特殊窗口可能无法读取。
-- 屏幕贴边收起与展开使用约 160ms 的淡入淡出，保留原尺寸；Mac 遵循“减少动态效果”，Windows 遵循系统菜单动画设置。窗口跟随本身直接更新坐标，避免拖动滞后。
-- Mac 的实际跨 App 跟随需要授权后验证；全屏空间和受保护窗口不保证兼容。测试包和正式 0.4.1 下载须区分。
+[项目介绍与下载](https://124.220.171.198/hub/desktop-notes/) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/LQGbw/desktop-pin-notes/issues)
 
-## 当前支持
+## 下载 0.5.0
 
-| 功能 | macOS | Windows |
+| 系统 | 最新更新包 | 要求 |
 | --- | --- | --- |
-| 多张便签、本地自动保存、置顶、锁定、隐藏和恢复 | 支持 | 支持 |
-| 应用图标与可拖动悬浮球 | 支持 | 支持 |
-| 经典纸条、点阵、铅笔素描、水彩、泡泡玻璃 | 支持 | 支持，渲染效果与 Mac 不完全一致 |
-| 每张便签独立样式与颜色 | 支持；经典纸条支持自定义颜色 | 支持预设色；点阵/材质可自定义 |
-| 屏幕顶部、左侧、右侧吸附，悬停展开 | 支持 | 已实现，完整桌面交互待实机验证 |
-| 全局显示便签 | ⌘⇧S | Ctrl+Shift+S |
-| 语言选择 | 简体中文 / English，重新打开生效 | 简体中文 / English，重新打开生效 |
-| Markdown 行内呈现与字号快捷键 | 支持 | 支持 |
-| 跟随指定外部窗口或 App | 0.5.0 开发预览，需辅助功能权限 | 0.5.0 开发预览 |
+| macOS | [Sticky Mac 下载](https://124.220.171.198/hub/desktop-notes/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
+| Windows | [Sticky Windows 下载](https://124.220.171.198/hub/desktop-notes/Sticky-0.5.0-Windows.zip) | Windows 10/11，.NET Framework 4.x |
 
-护眼绿是经典纸条中的颜色；磨砂样式已移除，旧数据自动迁移。材质不依赖联网。
+完整解压后打开 `Sticky.app` 或 `Sticky.exe`。Mac 包为临时签名、未公证预览版；Windows 包未签名。GitHub [历史 Releases](https://github.com/LQGbw/desktop-pin-notes/releases) 可能落后于上面的项目页更新包，请核对版本。
 
-## 操作
+**窗口/App 跟随仍为实验功能。Mac 权限失效问题尚未彻底解决，授权后的跨 App 跟随未完成实机验证。普通便签和屏幕贴边不需要辅助功能权限。**
 
-- ＋ 新建；大头针切换置顶；图标按钮缩为悬浮球；× 隐藏并保留内容。
-- 拖动顶部空白区域靠近顶部、左侧或右侧（18 像素内），松手吸附，保留便签大小。移开约 0.65 秒后收起为小把手，悬停展开。
-- 标题区采用自定义拖动，不触发系统拖到顶部铺满；双击标题区也不放大。窗口大小通过边缘调整（Windows 为右下角）。
-- 输入文字、拖动或打开设置时暂停自动收起。拖离边缘或右键 → 便签操作 → 取消贴边吸附。也可在此菜单直接选择「吸附到顶部 / 左侧 / 右侧」。
-- 右键提供撤销、剪切、复制、粘贴、全选及便签操作；Mac 另有重做。语言选项位于便签操作和菜单栏/托盘菜单。
-- Mac ⌘ + / − / 0 调整或恢复字号；⌘1…6 切换标题；⌘B / I 切换粗体/斜体；⌘` 行内代码。Windows 使用 Ctrl，行内代码可直接输入反引号。
-- `#` 至 `######`、`**粗体**`、`*斜体*`、反引号代码会呈现格式，同时保留原始 Markdown 标记。
+## 功能一览
 
-## 全屏和全局唤醒
+| 功能 | 说明 |
+| --- | --- |
+| 桌面文字便签 / Always on top | 多张便签、置顶大头针、锁定位置和大小、隐藏与恢复 |
+| 屏幕边缘吸附 / Edge docking | 顶部、左侧、右侧贴边，移开约 0.65 秒后收起，悬停展开 |
+| 吸附动效 | 贴边轻回弹；展开平滑滑出、不回弹；收起滑入边缘，遵循系统减少动画设置 |
+| 悬浮球 / Floating bubble | Mac 和 Windows 均支持，单击展开，可拖动 |
+| 五种便签样式 | 经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张便签独立保存颜色和样式 |
+| Markdown | `#` 至 `######` 标题、`**粗体**`、`*斜体*`、行内代码；保留原始标记 |
+| 语言 | 简体中文 / English，切换后重新打开生效 |
+| 本地自动保存 | 无需登录，不提供云同步；内容以明文保存在本机 |
+| 窗口/App 跟随（实验） | 绑定固定窗口或跟随某个 App 的活动窗口，重启后需重新绑定 |
 
-Mac 使用非激活面板与跨空间设置；显示全部不会主动激活整个应用，避免主动跳回原桌面。快捷键和菜单栏的“显示全部”临时将便签浮起，失去焦点后恢复保存的置顶设置。全屏空间、刘海屏及第三方窗口管理工具仍需实际使用验证，不能保证覆盖系统安全界面或所有独占全屏应用。
+护眼绿是经典纸条的一种颜色；磨砂样式已移除，旧数据会迁移。两端材质渲染不完全相同。
 
-Mac 无需 iBar：移到屏幕顶端显示系统菜单栏，点 Sticky → 显示全部；也可点击 Dock 图标。Windows 可使用托盘。全局快捷键注册冲突会提示，仍可用菜单恢复；无需键盘监听或辅助功能权限。
+## 快速开始
 
-## 源码与下载
+1. 点击 **＋** 新建，点击**大头针**置顶。拖动顶部空白区域移动便签。
+2. 拖到屏幕顶部或左右边缘后松手，或右键 →「便签操作」→「吸附到顶部 / 左侧 / 右侧」。鼠标移开后收起，移到小把手上展开。
+3. 外观按钮调整样式、颜色和透明度；悬浮球按钮缩小便签。**× 只隐藏，不删除内容**。
+4. 右键 →「便签操作」可取消吸附、锁定、删除或选择语言。删除需要确认。
 
-- Windows 10/11、.NET Framework 4.x：双击 `Start.cmd` 从源码编译运行。
-- Mac Apple 芯片、macOS 13+：源码位于 `macos/DesktopNotes.swift`；`bash macos/build.sh` 会手动生成应用包。当前未签名公证。
-- [Windows 下载](https://github.com/LQGbw/desktop-pin-notes/releases/download/v0.4.1/DesktopNotes-Windows.zip)
-- [Mac 下载](https://github.com/LQGbw/desktop-pin-notes/releases/download/v0.4.1/DesktopNotes-Mac-arm64.zip)
-- [更新日志](CHANGELOG.md)
+## 快捷键
 
-main 推送运行 Windows 编译/启动检查和 Mac 编译检查，不自动发布安装包。Mac 仍支持手动推送 `mac-v*` 标签发布；`v*` 标签会通过跨平台发布流程打包两个平台并发布同一版本。
+| 操作 | Mac | Windows |
+| --- | --- | --- |
+| 显示全部便签（全局） | ⌘⇧S | Ctrl+Shift+S |
+| 新建 | ⌘N | Ctrl+N |
+| 放大 / 缩小 / 恢复字号 | ⌘ + / − / 0 | Ctrl + / − / 0 |
+| 标题级别 | ⌘1…6 | Ctrl+1…6 |
+| 粗体 / 斜体 | ⌘B / ⌘I | Ctrl+B / Ctrl+I |
 
-数据保留在原目录：Windows `%LOCALAPPDATA%\DesktopNotes\notes.xml`；Mac `~/Library/Application Support/DesktopPinNotes/notes.json`。本机明文保存，无云同步。
+也可直接输入 Markdown。Mac 无需安装 iBar；使用系统菜单栏、Dock 或全局快捷键恢复便签。快捷键被占用时会提示。
 
-## 验证
+## 窗口绑定与 App 跟随（实验功能）
 
-`bash tests/check-macos-edge.sh`：需要图形会话，使用内存测试数据，覆盖吸附几何、延迟收起、展开、拖动保护、锁定和内容尺寸保留。不会写入用户便签。
+**不需要全屏，普通窗口即可。**
 
-语言翻译对照位于 `locales/en.json`，当前嵌入两端单文件源码。系统调色盘、系统确认按钮等仍可能跟随系统语言。
+- **绑定窗口**：跟随选定的那个窗口。切换到同 App 的另一个窗口时，便签隐藏。
+- **跟随 App**：跟随选定进程当前使用的窗口；切换到其他 App 时隐藏。
+- 拖动便签可修改相对位置。目标最小化时隐藏，返回目标后恢复。手动隐藏或缩球暂停跟随。
+- 屏幕贴边与窗口绑定互斥；选择贴边会解除绑定。绑定仅当前会话有效，目标 App 退出后解除。
+- 不能绑定浏览器单独的标签页。多进程 App 只跟随所选进程中的窗口。
+
+### Mac
+
+右键正文 → **绑定窗口… / 跟随 App…** → 从列表选择 App 名称或窗口标题。绑定后，便签底部显示目标名称；悬停可查看完整名称。
+
+需要为当前这份 Sticky 开启「系统设置 → 隐私与安全性 → 辅助功能」。如果开关已开启但仍提示权限未生效，可能是更新前的临时签名授权：移除旧 Sticky 条目，重新添加实际运行的 `Sticky.app`，开启后退出重开。**临时签名更新后仍可能需要重新授权，不能保证一次授权永久有效。**
+
+应用读取窗口名称、位置、尺寸和最小化状态，不读取目标窗口正文；选择固定窗口时会将该窗口带到前面。全屏空间、第三方窗口管理工具和受保护窗口仍有兼容性限制。
+
+### Windows
+
+右键 →「便签操作」→ **绑定窗口… / 跟随 App…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
+
+## 数据与备份
+
+- Mac：`~/Library/Application Support/DesktopPinNotes/notes.json`
+- Windows：`%LOCALAPPDATA%\DesktopNotes\notes.xml`
+
+备份前先正常退出应用，再复制对应文件。升级不会改变这些数据路径。数据明文存储，不是加密保险箱，不自动跨设备同步。
+
+## 从源码构建
+
+- Windows：双击 `Start.cmd`，使用系统 .NET Framework 编译器构建运行。
+- Mac：安装 Xcode Command Line Tools，运行 `bash macos/build.sh`；输出 `dist/DesktopNotes-Mac-arm64.zip`。
+- Mac 可通过 `STICKY_SIGN_IDENTITY` 指定现有代码签名证书；未指定时使用临时签名。公证需另行配置。
+- Mac 原生实现：`macos/DesktopNotes.swift`（Swift / AppKit）；Windows：`DesktopNotes.cs`（C# / WinForms）。
+
+## 验证范围
+
+Mac 本地编译与 `bash tests/check-macos-edge.sh` 回归检查通过，覆盖贴边、动画取消、菜单保持展开、窗口尺寸、存档坐标和快捷键。**不等于实际跨 App 跟随已验证。**
+
+Windows 自动构建执行启动、旧数据保留和原生测试窗口跟随检查。多屏、高 DPI、中文输入法与特殊全屏应用仍需设备验证。普通置顶不保证覆盖系统安全界面或独占全屏。
+
+## Feedback / 搜索关键词
+
+反馈请附系统版本、Sticky 版本、复现步骤；不要上传包含私人便签内容的数据文件。
+
+桌面便签、悬浮便签、文字便签、置顶便签、侧边吸附、窗口跟随、Markdown 便签；desktop sticky notes, always-on-top notes, edge docking, floating notes, Windows sticky notes, macOS sticky notes.
