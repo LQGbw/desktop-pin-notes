@@ -608,7 +608,7 @@ class NoteWindow : Form {
     }
     internal void FollowStatus(string text) { status.Text=text; }
     internal void FollowMove(Rectangle rect,Point offset) {
-        if(!edgeMoving) Location=new Point(rect.Left+offset.X,rect.Top+offset.Y);
+        if(!edgeMoving) Location=new Point(rect.Right+offset.X-Width,rect.Top+offset.Y);
         TopMost=true;
         if(FollowingHidden) { edgeHoverReveal=true; Show(); edgeHoverReveal=false; FollowingHidden=false; }
     }
@@ -786,7 +786,7 @@ sealed class WindowFollower : IDisposable {
         this.note=note; this.appMode=appMode;
         timer=new System.Windows.Forms.Timer { Interval=120 }; timer.Tick+=delegate { Tick(); }; timer.Start();
     }
-    internal void UpdateOffset() { Rectangle r; if(Bounds(target,out r)) offset=new Point(note.Left-r.Left,note.Top-r.Top); }
+    internal void UpdateOffset() { Rectangle r; if(Bounds(target,out r)) offset=new Point(note.Right-r.Right,note.Top-r.Top); }
     internal bool Attach(IntPtr window) {
         Rectangle rect; uint processId=Pid(window);
         if(window==IntPtr.Zero || !IsWindow(window) || !Bounds(window,out rect)) return false;
@@ -795,7 +795,7 @@ sealed class WindowFollower : IDisposable {
             if(candidate.ProcessName=="explorer" && String.IsNullOrEmpty(candidate.MainWindowTitle)) { candidate.Dispose(); return false; }
             if(process!=null) process.Dispose(); process=candidate;
         } catch { return false; }
-        target=window; pid=processId; offset=new Point(Math.Max(0,rect.Width-note.Width-12),12);
+        target=window; pid=processId; offset=new Point(-12,12);
         note.FollowStatus(Loc.T("跟随：")+process.ProcessName);
         return true;
     }

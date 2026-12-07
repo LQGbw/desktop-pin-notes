@@ -970,7 +970,7 @@ final class WindowFollower {
     }
     func updateOffset() {
         guard let note=note, let target=target, let rect=Self.rect(target) else { return }
-        offset=NSPoint(x:note.frame.minX-rect.minX,y:note.frame.maxY-rect.maxY)
+        offset=NSPoint(x:note.frame.maxX-rect.maxX,y:note.frame.maxY-rect.maxY)
     }
     func tick() {
         guard let note=note else { stop(); return }
@@ -981,7 +981,7 @@ final class WindowFollower {
             guard let front=NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
                   front.activationPolicy == .regular, let window=Self.focused(front), let rect=Self.rect(window) else { return }
             app=front; target=window
-            offset=NSPoint(x:max(0,rect.width-note.frame.width-12),y:-12)
+            offset=NSPoint(x:-12,y:-12)
             note.footer.stringValue=L("跟随：")+(front.localizedName ?? "App")
         }
         guard let app=app, !app.isTerminated else { note.unbindWindow(); return }
@@ -1002,7 +1002,7 @@ final class WindowFollower {
         }
         if !note.manualDragging {
             note.edgeApplying=true
-            let origin=NSPoint(x:rect.minX+offset.x,y:rect.maxY+offset.y-note.frame.height)
+            let origin=NSPoint(x:rect.maxX+offset.x-note.frame.width,y:rect.maxY+offset.y-note.frame.height)
             if note.frame.origin != origin { note.setFrameOrigin(origin) }
             note.edgeApplying=false
         }

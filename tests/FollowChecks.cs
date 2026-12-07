@@ -51,7 +51,7 @@ class FollowChecks {
             note.DetachEdge(); follow=new WindowFollower(note,true); note.follower=follow;
             Check(follow.Attach(host.MainWindowHandle),"App binding failed");
             File.WriteAllText(signal,"second"); Pump(500); follow.PollForTest();
-            Check(note.Left==400+Math.Max(0,600-note.Width-12) && note.Top==312,"App mode did not follow its next focused window");
+            Check(note.Left==400+500-note.Width-12 && note.Top==312,"App mode did not follow its next focused window");
             File.WriteAllText(signal,"close"); host.WaitForExit(5000); Pump(300);
             Check(note.follower==null,"Exited target retained stale identity");
             Console.WriteLine("PASS: native target follow, resize preservation, manual offset, minimize/restore, manual hide/resume, docking detaches and process exit cleanup");
