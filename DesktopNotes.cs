@@ -9,14 +9,24 @@ using System.Xml.Serialization;
 using System.Text.RegularExpressions;
 
 
-[assembly: System.Reflection.AssemblyVersion("0.4.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.5.0.0")]
 
 static class Loc {
     static readonly string path=Path.Combine(Environment.GetEnvironmentVariable("STICKY_DATA_DIRECTORY") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopNotes"),"language.txt");
     static string language=Read();
     static string Read() { try { return File.ReadAllText(path).Trim(); } catch { return "zh-Hans"; } }
     static readonly Dictionary<string,string> english=new Dictionary<string,string> {
+        {"绑定窗口…", "Attach to a window…"},
+        {"跟随 App…", "Follow an app…"},
+        {"取消窗口跟随", "Detach from window"},
+        {"需要辅助功能权限", "Accessibility permission needed"},
+        {"请在系统设置的隐私与安全性 → 辅助功能中允许 Sticky，随后重新选择绑定。仅用于读取窗口位置。", "Allow Sticky in System Settings > Privacy & Security > Accessibility, then choose Attach again. Used only to read window geometry."},
+        {"打开系统设置", "Open System Settings"},
+        {"请在 10 秒内切换到目标窗口", "Switch to the target window within 10 seconds"},
+        {"未选择目标，请重试", "No target selected. Try again."},
+        {"跟随：", "Following: "},
+
         {"退出Sticky", "Quit Sticky"},
         {"便签", "Notes"},
         {"新建便签", "New note"},
@@ -267,6 +277,9 @@ class NotesApp : ApplicationContext {
 class NoteWindow : Form {
     internal readonly NoteData Data;
     internal readonly NotesApp app;
+    internal WindowFollower follower;
+    System.Windows.Forms.Timer motionTimer;
+    internal bool FollowSuspended, FollowingHidden;
     EdgeTabWindow edgeTab;
     System.Windows.Forms.Timer edgeTimer;
     bool edgeHidden, edgeApplying, edgeMoving, edgeEditing, edgeHoverReveal;
@@ -335,6 +348,9 @@ class NoteWindow : Form {
         dockTop.Click+=delegate { DockTo("top"); }; dockLeft.Click+=delegate { DockTo("left"); }; dockRight.Click+=delegate { DockTo("right"); };
         menu.Items.Add(dockTop); menu.Items.Add(dockLeft); menu.Items.Add(dockRight);
         menu.Items.Add(Loc.T("取消贴边吸附"),null,delegate { DetachEdge(); });
+        menu.Items.Add(Loc.T("绑定窗口…"),null,delegate { BeginFollow(false); });
+        menu.Items.Add(Loc.T("跟随 App…"),null,delegate { BeginFollow(true); });
+        menu.Items.Add(Loc.T("取消窗口跟随"),null,delegate { UnbindWindow(); });
         ToolStripMenuItem locked = new ToolStripMenuItem(Loc.T("锁定位置与大小"));
         locked.Click += delegate { Data.Locked = !Data.Locked; RefreshStyle(); app.Changed(); };
         menu.Items.Add(locked);
@@ -524,12 +540,13 @@ class NoteWindow : Form {
         editor.Select(unwrap?start-marker.Length:start+marker.Length,length);
     }
     internal void Collapse() {
+        FollowSuspended=true;
         StopEdgeDock(); Data.Collapsed = true;
         if (bubble == null) bubble = new BubbleWindow(this);
         bubble.TopMost = Data.Pinned; bubble.EnsureVisible(); bubble.Show(); Hide(); app.Changed();
     }
-    internal void Expand() { if (bubble != null) bubble.Hide(); Data.Collapsed = false; edgeHidden=false; if(edgeTab!=null) edgeTab.Hide(); EnsureVisible(); Show(); Activate(); if(Data.EdgeDock!=null) StartEdgeDock(); app.Changed(); }
-    internal void HideNote() { StopEdgeDock(); if (bubble != null) bubble.Hide(); Hide(); }
+    internal void Expand() { FollowSuspended=false; if (bubble != null) bubble.Hide(); Data.Collapsed = false; edgeHidden=false; if(edgeTab!=null) edgeTab.Hide(); EnsureVisible(); Show(); Activate(); if(Data.EdgeDock!=null) StartEdgeDock(); app.Changed(); }
+    internal void HideNote() { FollowSuspended=true; StopEdgeDock(); if (bubble != null) bubble.Hide(); Hide(); }
     protected override void WndProc(ref Message m) {
         if (Data != null && Data.Locked && m.Msg == 0x112) {
             long command = m.WParam.ToInt64() & 0xFFF0;
@@ -546,6 +563,7 @@ class NoteWindow : Form {
     }
     void FinishEdgeDrag() {
         if(!ready || Data.Locked) return;
+        if(follower!=null) { follower.UpdateOffset(); return; }
         Data.EdgeDock=NearestEdge(Bounds,Screen.FromRectangle(Bounds).WorkingArea);
         if(Data.EdgeDock!=null) StartEdgeDock(); else { StopEdgeDock(); TopMost=Data.Pinned; }
         CaptureBounds(); app.Changed();
@@ -563,33 +581,64 @@ class NoteWindow : Form {
             edgeTab.Bounds=Data.EdgeDock=="top"?new Rectangle(Left+Width/2-24,area.Top,48,9):new Rectangle(Data.EdgeDock=="left"?area.Left:area.Right-9,Top+Height/2-24,9,48);
         } finally { edgeApplying=false; }
     }
+    void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } Opacity=1; }
+    void Fade(bool show,Action finished) {
+        CancelFade();
+        if(!SystemInformation.IsMenuAnimationEnabled) { if(show) Show(); if(finished!=null) finished(); return; }
+        if(show) { Opacity=0; Show(); }
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        motionTimer=new System.Windows.Forms.Timer { Interval=16 };
+        motionTimer.Tick+=delegate {
+            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/160), eased=1-Math.Pow(1-t,3);
+            Opacity=show ? eased:1-eased;
+            if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Opacity=1; }
+        }; motionTimer.Start();
+    }
+    void BeginFollow(bool appMode) {
+        if(Data.Locked) return;
+        UnbindWindow(); DetachEdge(); FollowSuspended=false;
+        follower=new WindowFollower(this,appMode);
+        status.Text=Loc.T("请在 10 秒内切换到目标窗口"); Activate();
+    }
+    internal void UnbindWindow() {
+        if(follower!=null) follower.Dispose(); follower=null;
+        status.Text=Loc.T("自动保存"); TopMost=Data.Pinned;
+        if(FollowingHidden && !FollowSuspended) { edgeHoverReveal=true; Show(); edgeHoverReveal=false; }
+        FollowingHidden=false;
+    }
+    internal void FollowStatus(string text) { status.Text=text; }
+    internal void FollowMove(Rectangle rect,Point offset) {
+        if(!edgeMoving) Location=new Point(rect.Left+offset.X,rect.Top+offset.Y);
+        TopMost=true;
+        if(FollowingHidden) { edgeHoverReveal=true; Show(); edgeHoverReveal=false; FollowingHidden=false; }
+    }
     internal void DockTo(string edge) {
         if(Data.Locked || (edge!="top" && edge!="left" && edge!="right")) return;
-        Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
+        UnbindWindow(); Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
     }
     void StartEdgeDock() {
         PositionEdge(); edgeOutsideSince=null;
         if(edgeTimer==null) { edgeTimer=new System.Windows.Forms.Timer { Interval=120 }; edgeTimer.Tick+=delegate { EdgeTick(); }; }
         edgeTimer.Start();
     }
-    void StopEdgeDock() { if(edgeTimer!=null) edgeTimer.Stop(); if(edgeTab!=null) edgeTab.Hide(); edgeHidden=false; edgeOutsideSince=null; }
+    void StopEdgeDock() { CancelFade(); if(edgeTimer!=null) edgeTimer.Stop(); if(edgeTab!=null) edgeTab.Hide(); edgeHidden=false; edgeOutsideSince=null; }
     void EdgeTick() {
-        if(Data.EdgeDock==null || Data.Collapsed || edgeMoving) return;
+        if(Data.EdgeDock==null || Data.Collapsed || edgeMoving || (motionTimer!=null && motionTimer.Enabled)) return;
         if(Screen.FromRectangle(Bounds).WorkingArea!=lastEdgeArea) PositionEdge();
         Point point=Cursor.Position;
         if(edgeHidden) { if(edgeTab!=null && edgeTab.Visible && edgeTab.Bounds.Contains(point)) RevealEdge(); return; }
         if(!Visible) return;
         if(Bounds.Contains(point) || Control.MouseButtons!=MouseButtons.None || (edgeEditing && ContainsFocus) || menu.Visible || (editor.ContextMenuStrip!=null && editor.ContextMenuStrip.Visible) || (ActiveForm!=null && ActiveForm!=this)) { edgeOutsideSince=null; return; }
         if(!edgeOutsideSince.HasValue) edgeOutsideSince=DateTime.UtcNow;
-        if((DateTime.UtcNow-edgeOutsideSince.Value).TotalMilliseconds>=650) { PositionEdge(); edgeHidden=true; Hide(); edgeTab.Show(); edgeOutsideSince=null; }
+        if((DateTime.UtcNow-edgeOutsideSince.Value).TotalMilliseconds>=650) { PositionEdge(); edgeHidden=true; Fade(false,delegate { Hide(); edgeTab.Show(); }); edgeOutsideSince=null; }
     }
     internal void RevealEdge() {
         if(Data.EdgeDock==null) return;
         edgeHidden=false; if(edgeTab!=null) edgeTab.Hide(); edgeEditing=false; edgeOutsideSince=null;
-        edgeHoverReveal=true; TopMost=true; Show(); edgeHoverReveal=false; BringToFront();
+        edgeHoverReveal=true; TopMost=true; Fade(true,null); edgeHoverReveal=false; BringToFront();
     }
     internal void DetachEdge() { bool hidden=edgeHidden; Data.EdgeDock=null; StopEdgeDock(); TopMost=Data.Pinned; if(hidden) { Show(); Activate(); } app.Changed(); }
-    protected override void Dispose(bool disposing) { if (disposing) { if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (editor != null && editor.ContextMenuStrip != null) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); if(disposing) { foreach(Font font in textFonts.Values) font.Dispose(); textFonts.Clear(); } }
+    protected override void Dispose(bool disposing) { if (disposing) { if(follower!=null) follower.Dispose(); if(motionTimer!=null) motionTimer.Dispose(); if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (editor != null && editor.ContextMenuStrip != null) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); if(disposing) { foreach(Font font in textFonts.Values) font.Dispose(); textFonts.Clear(); } }
 }
 
 
@@ -707,4 +756,69 @@ sealed class WakeHotKey : NativeWindow, IDisposable {
     }
     protected override void WndProc(ref Message m) { if(m.Msg==0x312 && m.WParam.ToInt32()==1) wake(); base.WndProc(ref m); }
     public void Dispose() { if(registered) UnregisterHotKey(Handle,1); DestroyHandle(); }
+}
+
+// Session-scoped identities avoid accidentally binding a different window after a restart.
+sealed class WindowFollower : IDisposable {
+    readonly NoteWindow note;
+    readonly bool appMode;
+    readonly System.Windows.Forms.Timer timer;
+    readonly DateTime deadline=DateTime.UtcNow.AddSeconds(10);
+    IntPtr target;
+    uint pid;
+    System.Diagnostics.Process process;
+    Point offset;
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left,Top,Right,Bottom; }
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out RECT rect);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
+    static uint Pid(IntPtr window) { uint p; GetWindowThreadProcessId(window,out p); return p; }
+    static bool Bounds(IntPtr window,out Rectangle bounds) {
+        RECT r; bounds=Rectangle.Empty;
+        if(!GetWindowRect(window,out r) || r.Right<=r.Left || r.Bottom<=r.Top) return false;
+        bounds=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom); return true;
+    }
+    internal WindowFollower(NoteWindow note,bool appMode) {
+        this.note=note; this.appMode=appMode;
+        timer=new System.Windows.Forms.Timer { Interval=120 }; timer.Tick+=delegate { Tick(); }; timer.Start();
+    }
+    internal void UpdateOffset() { Rectangle r; if(Bounds(target,out r)) offset=new Point(note.Left-r.Left,note.Top-r.Top); }
+    internal bool Attach(IntPtr window) {
+        Rectangle rect; uint processId=Pid(window);
+        if(window==IntPtr.Zero || !IsWindow(window) || !Bounds(window,out rect)) return false;
+        try {
+            var candidate=System.Diagnostics.Process.GetProcessById((int)processId);
+            if(candidate.ProcessName=="explorer" && String.IsNullOrEmpty(candidate.MainWindowTitle)) { candidate.Dispose(); return false; }
+            if(process!=null) process.Dispose(); process=candidate;
+        } catch { return false; }
+        target=window; pid=processId; offset=new Point(Math.Max(0,rect.Width-note.Width-12),12);
+        note.FollowStatus(Loc.T("跟随：")+process.ProcessName);
+        return true;
+    }
+    internal void PollForTest() { Tick(); }
+    void HideForTarget() { note.Hide(); note.FollowingHidden=true; }
+    void Tick() {
+        if(note.IsDisposed || note.FollowSuspended) return;
+        IntPtr front=GetForegroundWindow(); uint frontPid=Pid(front);
+        uint own=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        Rectangle rect;
+        if(process==null) {
+            if(DateTime.UtcNow>deadline) { note.UnbindWindow(); note.FollowStatus(Loc.T("未选择目标，请重试")); return; }
+            if(front==IntPtr.Zero || frontPid==own || !IsWindowVisible(front) || IsIconic(front) || !Bounds(front,out rect)) return;
+            if(!Attach(front)) return;
+        }
+        try { if(process.HasExited) { note.UnbindWindow(); return; } } catch { note.UnbindWindow(); return; }
+        if(appMode && frontPid==pid && IsWindowVisible(front)) target=front;
+        if(!IsWindow(target) || Pid(target)!=pid) {
+            if(!appMode) note.UnbindWindow(); else HideForTarget(); return;
+        }
+        int cloaked=0; try { DwmGetWindowAttribute(target,14,out cloaked,4); } catch { }
+        if((frontPid!=pid && frontPid!=own) || (!appMode && frontPid==pid && front!=target) || !IsWindowVisible(target) || IsIconic(target) || cloaked!=0 || !Bounds(target,out rect)) { HideForTarget(); return; }
+        note.FollowMove(rect,offset);
+    }
+    public void Dispose() { timer.Stop(); timer.Dispose(); if(process!=null) process.Dispose(); }
 }

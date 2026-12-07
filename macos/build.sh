@@ -9,7 +9,7 @@ python3 - <<'PY'
 import plistlib
 from pathlib import Path
 p=Path('dist/mac/Sticky.app/Contents/Info.plist')
-p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'Sticky','CFBundleDisplayName':'Sticky','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.4.1','CFBundleVersion':'7','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','CFBundleIconFile':'StickyIcon'}))
+p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'Sticky','CFBundleDisplayName':'Sticky','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.5.0','CFBundleVersion':'8','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','CFBundleIconFile':'StickyIcon'}))
 PY
 mkdir -p dist/mac/Sticky.app/Contents/Resources
 cp Assets/material-*.png Assets/StickyIcon.png Assets/StickyIcon.icns dist/mac/Sticky.app/Contents/Resources/

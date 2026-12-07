@@ -96,5 +96,14 @@
   "保存失败，内容仍在当前窗口中。请不要退出，检查磁盘空间及文件权限。\n\n": "Cannot save. Notes remain in the window. Check disk space and permissions before quitting.\n\n",
   "Ctrl + / -：放大 / 缩小字号\nCtrl+0：恢复字号\nCtrl+1…6：标题级别，再按取消\nCtrl+B / Ctrl+I：粗体 / 斜体\n\n支持 # 至 ###### 标题、**粗体**、*斜体* 和 `代码`，保留 Markdown 标记。": "Ctrl+Shift+S: Show all notes (global)\nCtrl + / -: Font size\nCtrl+0: Reset size\nCtrl+1…6: Toggle heading\nCtrl+B / Ctrl+I: Bold / Italic\n\n# headings, **bold**, *italic*, `code`. Markdown markers are preserved.",
   "吸附到左侧": "Dock to left",
-  "吸附到右侧": "Dock to right"
+  "吸附到右侧": "Dock to right",
+  "绑定窗口…": "Attach to a window…",
+  "跟随 App…": "Follow an app…",
+  "取消窗口跟随": "Detach from window",
+  "需要辅助功能权限": "Accessibility permission needed",
+  "请在系统设置的隐私与安全性 → 辅助功能中允许 Sticky，随后重新选择绑定。仅用于读取窗口位置。": "Allow Sticky in System Settings > Privacy & Security > Accessibility, then choose Attach again. Used only to read window geometry.",
+  "打开系统设置": "Open System Settings",
+  "请在 10 秒内切换到目标窗口": "Switch to the target window within 10 seconds",
+  "未选择目标，请重试": "No target selected. Try again.",
+  "跟随：": "Following: "
 }

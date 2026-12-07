@@ -41,6 +41,17 @@ jobs:
           if ($notes[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
           Stop-Process -Id $app.Id
           Remove-Item Env:STICKY_DATA_DIRECTORY
+      - name: Test window following with a test-owned target
+        shell: pwsh
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $compiler /nologo /target:exe /main:FollowChecks /codepage:65001 /out:dist/FollowChecks.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs tests/FollowChecks.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Follow test compilation failed' }
+          $env:STICKY_DATA_DIRECTORY = Join-Path $env:RUNNER_TEMP 'sticky-follow-test'
+          New-Item -ItemType Directory -Force $env:STICKY_DATA_DIRECTORY | Out-Null
+          & dist/FollowChecks.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Follow integration test failed' }
+          Remove-Item Env:STICKY_DATA_DIRECTORY
       - name: Package Windows
         shell: pwsh
         run: |

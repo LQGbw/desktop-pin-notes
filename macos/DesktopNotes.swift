@@ -1,10 +1,21 @@
 import AppKit
 import Carbon
+import ApplicationServices
 
 
 enum Loc {
     static var language:String { UserDefaults.standard.string(forKey:"StickyLanguage") ?? "zh-Hans" }
     static let english:[String:String] = [
+        "绑定窗口…": "Attach to a window…",
+        "跟随 App…": "Follow an app…",
+        "取消窗口跟随": "Detach from window",
+        "需要辅助功能权限": "Accessibility permission needed",
+        "请在系统设置的隐私与安全性 → 辅助功能中允许 Sticky，随后重新选择绑定。仅用于读取窗口位置。": "Allow Sticky in System Settings > Privacy & Security > Accessibility, then choose Attach again. Used only to read window geometry.",
+        "打开系统设置": "Open System Settings",
+        "请在 10 秒内切换到目标窗口": "Switch to the target window within 10 seconds",
+        "未选择目标，请重试": "No target selected. Try again.",
+        "跟随：": "Following: ",
+
         "退出Sticky": "Quit Sticky",
         "便签": "Notes",
         "新建便签": "New note",
@@ -401,7 +412,7 @@ final class MaterialToolbar: NSStackView {
     private var origin = NSPoint.zero
     override func mouseDown(with event:NSEvent) {
         guard let note=window as? NoteWindow, !note.note.locked else { return }
-        start=NSEvent.mouseLocation; origin=note.frame.origin; note.dockEditing=false
+        note.manualDragging=true; start=NSEvent.mouseLocation; origin=note.frame.origin; note.dockEditing=false
     }
     override func mouseDragged(with event:NSEvent) {
         guard let note=window as? NoteWindow, let start=start, !note.note.locked else { return }
@@ -411,6 +422,7 @@ final class MaterialToolbar: NSStackView {
         note.edgeApplying=false
     }
     override func mouseUp(with event:NSEvent) {
+        (window as? NoteWindow)?.manualDragging=false
         if start != nil { (window as? NoteWindow)?.finishEdgeDrag() }; start=nil
     }
 }
@@ -459,6 +471,12 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     let opacitySlider = NSSlider(value: 100, minValue: 30, maxValue: 100, target: nil, action: nil)
     let styleSelect = NSPopUpButton()
     var dots: [ColorDot] = []
+    var follower: WindowFollower?
+    var manualDragging=false
+    var motionEnabled=true
+    var fadeTimer:Timer?
+    var fading=false
+    var fadeGeneration=0
     var edgeTab: EdgeTabWindow?
     var edgeTimer: Timer?
     var edgeHidden=false
@@ -597,6 +615,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             (L("吸附到左侧"), #selector(dockLeft), note.edgeDock == "left"),
             (L("吸附到右侧"), #selector(dockRight), note.edgeDock == "right"),
             (L("取消贴边吸附"), #selector(detachEdge), false),
+            (L("绑定窗口…"), #selector(bindWindow), follower?.appMode == false),
+            (L("跟随 App…"), #selector(bindApp), follower?.appMode == true),
+            (L("取消窗口跟随"), #selector(unbindWindow), false),
             (L("本层最前"), #selector(bringFront), false),
             (L("本层最后"), #selector(sendBack), false),
             (L("快捷键与 Markdown"), #selector(showShortcuts), false),
@@ -743,11 +764,13 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         bubble?.contentView?.needsDisplay = true
     }
     func showSavedState() { if note.collapsed == true { collapse() } else { makeKeyAndOrderFront(nil); if note.edgeDock != nil { startEdgeDock() } } }
-    func hideNote() { stopEdgeDock(); popover.close(); bubble?.orderOut(nil); orderOut(nil) }
+    func hideNote() { follower?.suspended=true; stopEdgeDock(); popover.close(); bubble?.orderOut(nil); orderOut(nil) }
     @objc func expand() {
+        follower?.suspended=false;
         bubble?.orderOut(nil); note.collapsed = false; edgeHidden=false; edgeTab?.orderOut(nil); keepOnScreen(); makeKeyAndOrderFront(nil); if note.edgeDock != nil { startEdgeDock() }; owner.changed()
     }
     @objc func collapse() {
+        follower?.suspended=true;
         stopEdgeDock(); popover.close(); note.collapsed = true
         if bubble == nil { bubble = BubbleWindow(noteWindow: self) }
         bubble?.keepOnScreen(); bubble?.orderFrontRegardless(); orderOut(nil); owner.changed()
@@ -789,7 +812,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     func windowDidResize(_ notification: Notification) { if !edgeApplying && note.edgeDock != nil { positionEdge() }; owner.changed() }
     func windowDidResignKey(_ notification: Notification) { dockEditing=false; level=note.pinned ? .floating:.normal; _ = owner.save() }
-    deinit { edgeTimer?.invalidate(); NotificationCenter.default.removeObserver(self) }
+    deinit { fadeTimer?.invalidate(); follower?.stop(); edgeTimer?.invalidate(); NotificationCenter.default.removeObserver(self) }
     static func nearestEdge(_ rect:NSRect,in area:NSRect) -> String? {
         let candidates:[(String,CGFloat)]=[("top",abs(area.maxY-rect.maxY)),("left",abs(area.minX-rect.minX)),("right",abs(area.maxX-rect.maxX))]
         return candidates.filter { $0.1 <= 18 }.min(by:{ $0.1 < $1.1 })?.0
@@ -800,6 +823,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     func finishEdgeDrag() {
         guard !note.locked else { return }
+        if let follower=follower { follower.updateOffset(); return }
         edgeDragPending=false; dockEditing=false
         note.edgeDock=Self.nearestEdge(frame,in:edgeArea)
         if note.edgeDock != nil { startEdgeDock() } else { stopEdgeDock(); level=note.pinned ? .floating:.normal }
@@ -820,10 +844,10 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         edgeTab?.setFrame(tab,display:true)
     }
     func startEdgeDock() { positionEdge(); edgeOutsideSince=nil; ensureEdgeTimer() }
-    func stopEdgeDock() { edgeTimer?.invalidate(); edgeTimer=nil; edgeTab?.orderOut(nil); edgeHidden=false; edgeOutsideSince=nil; edgeDragPending=false }
+    func stopEdgeDock() { cancelFade(); edgeTimer?.invalidate(); edgeTimer=nil; edgeTab?.orderOut(nil); edgeHidden=false; edgeOutsideSince=nil; edgeDragPending=false }
     func edgeTick(now:Date=Date(),point:NSPoint=NSEvent.mouseLocation,buttons:Int=Int(NSEvent.pressedMouseButtons)) {
         if edgeDragPending { if buttons==0 { finishEdgeDrag() }; return }
-        guard note.edgeDock != nil, note.collapsed != true else { return }
+        guard note.edgeDock != nil, note.collapsed != true, !fading else { return }
         if edgeHidden {
             if edgeTab?.isVisible == true && edgeTab!.frame.contains(point) { revealEdge() }
             return
@@ -837,14 +861,66 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     func tuckEdge() {
         guard note.edgeDock != nil else { return }
-        positionEdge(); edgeHidden=true; orderOut(nil); edgeTab?.orderFrontRegardless(); edgeOutsideSince=nil
+        positionEdge(); edgeHidden=true; edgeOutsideSince=nil
+        fade(show:false) { [weak self] in self?.orderOut(nil); self?.edgeTab?.orderFrontRegardless() }
     }
     func revealEdge() {
-        edgeHidden=false; edgeTab?.orderOut(nil); level = .floating; orderFrontRegardless(); edgeOutsideSince=nil; dockEditing=false
+        edgeHidden=false; edgeTab?.orderOut(nil); level = .floating; fade(show:true); edgeOutsideSince=nil; dockEditing=false
+    }
+    func cancelFade() {
+        fadeTimer?.invalidate(); fadeTimer=nil
+        fadeGeneration += 1; fading=false
+        alphaValue=max(0.3,min(1,note.opacity ?? 1))
+    }
+    func fade(show:Bool, completion:(()->Void)?=nil) {
+        cancelFade()
+        let opacity=max(0.3,min(1,note.opacity ?? 1))
+        guard motionEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            if show { orderFrontRegardless() }; completion?(); return
+        }
+        let generation=fadeGeneration; fading=true
+        if show { alphaValue=0; orderFrontRegardless() }
+        let started=ProcessInfo.processInfo.systemUptime
+        let timer=Timer(timeInterval:0.016,repeats:true) { [weak self] timer in
+            guard let self=self, self.fadeGeneration==generation else { timer.invalidate(); return }
+            let t=min(1,(ProcessInfo.processInfo.systemUptime-started)/0.16)
+            let eased=1-pow(1-t,3)
+            self.alphaValue=opacity*(show ? eased:1-eased)
+            if t>=1 {
+                timer.invalidate(); self.fadeTimer=nil; self.fading=false
+                completion?(); self.alphaValue=opacity
+            }
+        }
+        fadeTimer=timer; RunLoop.main.add(timer,forMode:.common)
+    }
+
+    @objc func bindWindow() { beginFollow(appMode:false) }
+    @objc func bindApp() { beginFollow(appMode:true) }
+    func beginFollow(appMode:Bool) {
+        guard !note.locked else { return }
+        guard AXIsProcessTrusted() else {
+            let alert=NSAlert(); alert.messageText=L("需要辅助功能权限")
+            alert.informativeText=L("请在系统设置的隐私与安全性 → 辅助功能中允许 Sticky，随后重新选择绑定。仅用于读取窗口位置。")
+            alert.addButton(withTitle:L("打开系统设置")); alert.addButton(withTitle:L("取消"))
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            }
+            return
+        }
+        unbindWindow(); detachEdge(); follower=WindowFollower(note:self,appMode:appMode)
+        footer.stringValue=L("请在 10 秒内切换到目标窗口")
+        NSApp.activate(ignoringOtherApps:true)
+        follower?.start()
+    }
+    @objc func unbindWindow() {
+        let wasHidden=follower?.hiddenByTarget == true
+        follower?.stop(); follower=nil; footer.stringValue=L("自动保存")
+        level=note.pinned ? .floating:.normal
+        if wasHidden { orderFrontRegardless() }
     }
     func dock(to edge:String) {
         guard !note.locked, ["top","left","right"].contains(edge) else { return }
-        note.edgeDock=edge; dockEditing=false; startEdgeDock(); owner.changed()
+        unbindWindow(); note.edgeDock=edge; dockEditing=false; startEdgeDock(); owner.changed()
     }
     @objc func dockTop() { dock(to:"top") }
     @objc func dockLeft() { dock(to:"left") }
@@ -855,6 +931,84 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     @objc func edgeScreenChanged() { if note.edgeDock != nil { positionEdge() } else { keepOnScreen() } }
     func windowShouldClose(_ sender: NSWindow) -> Bool { closeNote(); return false }
+}
+
+final class WindowFollower {
+    weak var note:NoteWindow?
+    let appMode:Bool
+    var timer:Timer?
+    var target:AXUIElement?
+    var app:NSRunningApplication?
+    var offset=NSPoint.zero
+    var suspended=false
+    var hiddenByTarget=false
+    var deadline=Date().addingTimeInterval(10)
+    init(note:NoteWindow,appMode:Bool) { self.note=note; self.appMode=appMode }
+    func start() { timer=Timer.scheduledTimer(withTimeInterval:0.12,repeats:true) { [weak self] _ in self?.tick() } }
+    func stop() { timer?.invalidate(); timer=nil }
+    static func attribute(_ element:AXUIElement,_ key:String)->CFTypeRef? {
+        var value:CFTypeRef?
+        return AXUIElementCopyAttributeValue(element,key as CFString,&value) == .success ? value:nil
+    }
+    static func focused(_ app:NSRunningApplication)->AXUIElement? {
+        let element=AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(element,0.15)
+        guard let value=attribute(element,kAXFocusedWindowAttribute), CFGetTypeID(value)==AXUIElementGetTypeID() else { return nil }
+        let window=unsafeBitCast(value,to:AXUIElement.self)
+        AXUIElementSetMessagingTimeout(window,0.15)
+        return window
+    }
+    static func rect(_ element:AXUIElement)->NSRect? {
+        guard let p=attribute(element,kAXPositionAttribute), CFGetTypeID(p)==AXValueGetTypeID(),
+              let s=attribute(element,kAXSizeAttribute), CFGetTypeID(s)==AXValueGetTypeID() else { return nil }
+        var point=CGPoint.zero; var size=CGSize.zero
+        guard AXValueGetValue(unsafeBitCast(p,to:AXValue.self),.cgPoint,&point), AXValueGetValue(unsafeBitCast(s,to:AXValue.self),.cgSize,&size), size.width>0, size.height>0 else { return nil }
+        return cocoaRect(position:point,size:size,desktopTop:NSScreen.screens.first?.frame.maxY ?? 0)
+    }
+    static func cocoaRect(position:CGPoint,size:CGSize,desktopTop:CGFloat)->NSRect {
+        NSRect(x:position.x,y:desktopTop-position.y-size.height,width:size.width,height:size.height)
+    }
+    func updateOffset() {
+        guard let note=note, let target=target, let rect=Self.rect(target) else { return }
+        offset=NSPoint(x:note.frame.minX-rect.minX,y:note.frame.maxY-rect.maxY)
+    }
+    func tick() {
+        guard let note=note else { stop(); return }
+        if suspended { return }
+        guard AXIsProcessTrusted() else { note.unbindWindow(); return }
+        if app==nil {
+            guard Date()<deadline else { note.unbindWindow(); note.footer.stringValue=L("未选择目标，请重试"); return }
+            guard let front=NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+                  front.activationPolicy == .regular, let window=Self.focused(front), let rect=Self.rect(window) else { return }
+            app=front; target=window
+            offset=NSPoint(x:max(0,rect.width-note.frame.width-12),y:-12)
+            note.footer.stringValue=L("跟随：")+(front.localizedName ?? "App")
+        }
+        guard let app=app, !app.isTerminated else { note.unbindWindow(); return }
+        if appMode, let window=Self.focused(app) { target=window }
+        guard let target=target else { return }
+        let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let focused=Self.focused(app)
+        let differentWindow = !appMode && front==app.processIdentifier && (focused == nil || !CFEqual(focused!,target))
+        if differentWindow || app.isHidden || (front != app.processIdentifier && front != ProcessInfo.processInfo.processIdentifier) || (Self.attribute(target,kAXMinimizedAttribute) as? Bool)==true {
+            note.orderOut(nil); hiddenByTarget=true; return
+        }
+        guard let rect=Self.rect(target) else {
+            // A closed window is no longer an element. Temporary AX failures merely hide.
+            var value:CFTypeRef?
+            let error=AXUIElementCopyAttributeValue(target,kAXRoleAttribute as CFString,&value)
+            if error == .invalidUIElement && !appMode { note.unbindWindow(); return }
+            note.orderOut(nil); hiddenByTarget=true; return
+        }
+        if !note.manualDragging {
+            note.edgeApplying=true
+            let origin=NSPoint(x:rect.minX+offset.x,y:rect.maxY+offset.y-note.frame.height)
+            if note.frame.origin != origin { note.setFrameOrigin(origin) }
+            note.edgeApplying=false
+        }
+        note.level = .floating
+        if hiddenByTarget { note.orderFrontRegardless(); hiddenByTarget=false }
+    }
 }
 
 private extension NSRect { var area:CGFloat { isNull ? 0:width*height } }

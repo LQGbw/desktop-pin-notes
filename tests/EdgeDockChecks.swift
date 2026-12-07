@@ -9,6 +9,7 @@ assert(legacy.edgeDock==nil)
 let owner=NotesApp()
 var data=Note(); data.text="# 保留原文"; data.edgeDock="top"; data.pinned=false
 let window=NoteWindow(owner:owner,note:data)
+window.motionEnabled=false
 window.showSavedState(); owner.pending?.cancel()
 let original=window.frame
 assert(abs(window.frame.maxY-window.edgeArea.maxY)<1)
@@ -81,3 +82,28 @@ for edge in ["left","right"] {
 }
 window.hideNote(); owner.pending?.cancel()
 print("PASS: left/right menu docking, side handle geometry, hover reveal, persistence, size preservation and lock")
+
+assert(WindowFollower.cocoaRect(position:CGPoint(x:-1000,y:50),size:CGSize(width:600,height:400),desktopTop:900)==NSRect(x:-1000,y:450,width:600,height:400))
+let follower=WindowFollower(note:window,appMode:false)
+window.follower=follower
+window.hideNote(); assert(follower.suspended)
+window.expand(); assert(!follower.suspended)
+window.collapse(); assert(follower.suspended)
+window.expand(); window.dockLeft(); assert(window.follower==nil && window.note.edgeDock=="left")
+window.stopEdgeDock(); window.cancelFade(); assert(!window.fading)
+window.hideNote(); owner.pending?.cancel()
+print("PASS: AX coordinate conversion; follow pause/resume; screen docking detaches follow; animation cancellation")
+window.note.locked=false; window.motionEnabled=true; window.expand(); window.dockLeft()
+let beforeFade=window.snapshot()
+window.tuckEdge()
+RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+assert(window.edgeHidden && !window.isVisible && window.edgeTab!.isVisible)
+window.revealEdge()
+RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+assert(window.isVisible && !window.fading && abs(window.alphaValue-(window.note.opacity ?? 1))<0.001)
+assert(window.snapshot().width==beforeFade.width && window.snapshot().height==beforeFade.height)
+window.tuckEdge(); window.hideNote()
+RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+assert(!window.isVisible && !window.edgeTab!.isVisible && window.fadeTimer==nil)
+owner.pending?.cancel()
+print("PASS: timed fade completion, opacity/size preservation, and cancellation never resurrects hidden notes")
