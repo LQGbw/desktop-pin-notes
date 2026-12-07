@@ -281,6 +281,12 @@ class NoteWindow : Form {
     internal Color FrostInk { get { return Data.FrostColorArgb == 0 ? NotesApp.FrostColors[Data.Style=="engraving"?5:Data.Style=="rain"?1:Data.Style=="bubble"?4:0] : Color.FromArgb(Data.FrostColorArgb); } }
     readonly RichTextBox editor;
     bool formatting;
+    readonly Dictionary<string,Font> textFonts=new Dictionary<string,Font>();
+    Font TextFont(string family,float size,FontStyle style=FontStyle.Regular) {
+        string key=family+"/"+size.ToString(System.Globalization.CultureInfo.InvariantCulture)+"/"+(int)style;
+        Font font; if(!textFonts.TryGetValue(key,out font)) { font=new Font(family,size,style); textFonts.Add(key,font); }
+        return font;
+    }
     readonly Panel header, footer, body;
     readonly Label title, status, grip;
     readonly ContextMenuStrip menu;
@@ -311,7 +317,7 @@ class NoteWindow : Form {
         grip = new Label { Dock = DockStyle.Right, Width = 20, Text = "◢", TextAlign = ContentAlignment.MiddleRight, ForeColor = Color.FromArgb(150,140,112), Cursor = Cursors.SizeNWSE };
         footer.Controls.Add(status); footer.Controls.Add(grip);
         body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14,7,12,8) };
-        editor = new RichTextBox { Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, AcceptsTab = true, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical, Font = new Font("Microsoft YaHei UI", 12F), ForeColor = Color.FromArgb(53,51,43), Text = data.Text ?? "", MaxLength = 0 };
+        editor = new RichTextBox { Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, AcceptsTab = true, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical, Font = TextFont("Microsoft YaHei UI", 12F), ForeColor = Color.FromArgb(53,51,43), Text = data.Text ?? "", MaxLength = 0 };
         body.Controls.Add(editor); Controls.Add(body); Controls.Add(footer); Controls.Add(header);
         menu = new ContextMenuStrip();
         menu.Items.Add(Loc.T("新建便签    Ctrl+N"), null, delegate { app.Create(null); });
@@ -450,8 +456,7 @@ class NoteWindow : Form {
         header.BackColor = ControlPaint.Dark(color, 0.03F); footer.BackColor = color;
         ForeColor = editor.ForeColor = title.ForeColor = status.ForeColor = grip.ForeColor = ink;
         foreach (Control control in header.Controls) control.ForeColor = ink;
-        Font nextFont = new Font(Data.Style == "pixel" ? "Consolas" : "Microsoft YaHei UI", Math.Max(8,Math.Min(28,Data.FontSize)));
-        Font previousFont = editor.Font; editor.Font = nextFont; previousFont.Dispose();
+        editor.Font = TextFont(Data.Style == "pixel" ? "Consolas" : "Microsoft YaHei UI", Math.Max(8,Math.Min(28,Data.FontSize)));
         Padding = new Padding(0);
         if (bubble != null) { bubble.TopMost = Data.Pinned; bubble.Invalidate(); }
         body.Padding = Data.Style == "pixel" ? new Padding(16,12,16,Math.Min(64,Math.Max(16,ClientSize.Height/6))) : new Padding(14,7,12,8);
@@ -473,17 +478,17 @@ class NoteWindow : Form {
         string family = Data.Style == "pixel" ? "Consolas" : "Microsoft YaHei UI";
         try {
             editor.SelectAll();
-            using (Font font = new Font(family,size)) editor.SelectionFont = font;
+            editor.SelectionFont = TextFont(family,size);
             editor.SelectionColor = Data.Style == "pixel" ? Color.FromArgb(222,223,255) : Data.Style == "frost" ? Color.FromArgb(26,59,46) : Color.FromArgb(53,51,43);
             float[] scales = { 1.8F,1.5F,1.3F,1.18F,1.08F,1F };
             foreach (Match match in Regex.Matches(editor.Text,@"(?m)^(#{1,6})[ \t]+[^\r\n]*")) {
                 editor.Select(match.Index,match.Length);
-                using (Font font = new Font(family,size*scales[match.Groups[1].Length-1],FontStyle.Bold)) editor.SelectionFont = font;
+                editor.SelectionFont = TextFont(family,size*scales[match.Groups[1].Length-1],FontStyle.Bold);
             }
             string[] patterns = { @"\*\*[^*\n]+\*\*", @"(?<!\*)\*[^*\n]+\*(?!\*)", @"`[^`\n]+`" };
             for (int i=0;i<patterns.Length;i++) foreach (Match match in Regex.Matches(editor.Text,patterns[i])) {
                 editor.Select(match.Index,match.Length);
-                using (Font font = new Font(i==2 ? "Consolas" : family,size,i==0 ? FontStyle.Bold : i==1 ? FontStyle.Italic : FontStyle.Regular)) editor.SelectionFont = font;
+                editor.SelectionFont = TextFont(i==2 ? "Consolas" : family,size,i==0 ? FontStyle.Bold : i==1 ? FontStyle.Italic : FontStyle.Regular);
             }
         } finally {
             editor.Select(Math.Min(start,editor.TextLength),Math.Min(length,Math.Max(0,editor.TextLength-start)));
@@ -569,7 +574,7 @@ class NoteWindow : Form {
         edgeHoverReveal=true; TopMost=true; Show(); edgeHoverReveal=false; BringToFront();
     }
     internal void DetachEdge() { bool hidden=edgeHidden; Data.EdgeDock=null; StopEdgeDock(); TopMost=Data.Pinned; if(hidden) { Show(); Activate(); } app.Changed(); }
-    protected override void Dispose(bool disposing) { if (disposing) { if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (editor != null && editor.ContextMenuStrip != null) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (editor != null && editor.ContextMenuStrip != null) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); if(disposing) { foreach(Font font in textFonts.Values) font.Dispose(); textFonts.Clear(); } }
 }
 
 
