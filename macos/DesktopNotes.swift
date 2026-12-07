@@ -430,7 +430,8 @@ final class StickyEditor: NSTextView {
         if let menu=menu(for:event) { NSMenu.popUpContextMenu(menu,with:event,for:self) }
     }
     override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = NSMenu(); menu.autoenablesItems=false
+        let menu = NSMenu(); menu.autoenablesItems=false; menu.allowsContextMenuPlugIns=false
+        if #available(macOS 15.2, *) { menu.automaticallyInsertsWritingToolsItems=false }
         for (title,action) in [(L("撤销"),#selector(undoNote)),(L("重做"),#selector(redoNote)),(L("剪切"),#selector(NSText.cut(_:))),(L("复制"),#selector(NSText.copy(_:))),(L("粘贴"),#selector(NSText.paste(_:))),(L("全选"),#selector(NSText.selectAll(_:)))] {
             let entry=NSMenuItem(title:L(title),action:action,keyEquivalent:""); entry.target=self
             if action == #selector(undoNote) { entry.isEnabled=undoManager?.canUndo == true }

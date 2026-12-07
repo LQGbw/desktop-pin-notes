@@ -148,6 +148,7 @@ static class Program {
         bool first;
         using (Mutex mutex = new Mutex(true, "Local\\DesktopNotes.TextNotes.V1", out first)) {
             if (!first) { MessageBox.Show(Loc.T("便签已经运行，请在任务栏右下角的托盘里找到黄色便签图标。"), "Sticky"); return; }
+            if (!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("STICKY_DATA_DIRECTORY"))) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new NotesApp());
@@ -162,6 +163,7 @@ class NotesApp : ApplicationContext {
     readonly WakeHotKey hotKey;
     readonly System.Windows.Forms.Timer timer;
     bool dirty, warned, exiting;
+    bool restoring=true;
     internal static readonly Color[] Colors = { Color.FromArgb(255,243,190), Color.FromArgb(219,235,214), Color.FromArgb(222,234,251), Color.FromArgb(245,224,233) };
     internal static readonly Color[] DotColors = { Color.FromArgb(105,115,204), Color.FromArgb(102,184,158), Color.FromArgb(209,156,110), Color.FromArgb(199,120,158), Color.FromArgb(199,196,176), Color.FromArgb(130,143,161) };
     internal static readonly Color[] FrostColors = { Color.FromArgb(245,89,20), Color.FromArgb(46,138,204), Color.FromArgb(56,166,120), Color.FromArgb(199,87,133), Color.FromArgb(135,102,194), Color.FromArgb(110,122,133) };
@@ -199,6 +201,7 @@ class NotesApp : ApplicationContext {
         NoteStore store = Load();
         foreach (NoteData data in store.Notes) Create(data);
         if (Windows.Count == 0) Create(null);
+        restoring=false; Changed();
     }
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
     NoteStore Load() {
@@ -219,9 +222,9 @@ class NotesApp : ApplicationContext {
         NoteWindow window = new NoteWindow(this, data);
         Windows.Add(window); if (data.Collapsed) window.Collapse(); else window.Show(); Changed();
     }
-    internal void Changed() { dirty = true; timer.Stop(); timer.Start(); }
+    internal void Changed() { dirty = true; if(restoring) return; timer.Stop(); timer.Start(); }
     internal bool Save() {
-        if (!dirty) return true;
+        if (restoring || !dirty) return true;
         try {
             NoteStore store = new NoteStore();
             foreach (NoteWindow window in Windows) store.Notes.Add(window.Data);

@@ -26,10 +26,10 @@ jobs:
           $fixture = '<NoteStore><Notes><NoteData><Text>像素便签</Text><Style>pixel</Style><Collapsed>true</Collapsed><Pinned>true</Pinned></NoteData><NoteData><Text>极简便签</Text><Style>minimal</Style><Collapsed>false</Collapsed></NoteData><NoteData><Text>旧版内容</Text></NoteData></Notes></NoteStore>'
           [IO.File]::WriteAllText((Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml'), $fixture)
           Copy-Item Assets dist/Assets -Recurse
-          $app = Start-Process dist/Sticky.exe -PassThru
+          $app = Start-Process dist/Sticky.exe -PassThru -RedirectStandardError dist/stderr.txt -RedirectStandardOutput dist/stdout.txt
           Start-Sleep -Seconds 5
           $app.Refresh()
-          if ($app.HasExited) { throw "App exited unexpectedly: $($app.ExitCode)" }
+          if ($app.HasExited) { Get-Content dist/stderr.txt; Get-Content dist/stdout.txt; throw "App exited unexpectedly: $($app.ExitCode)" }
           if (-not $app.Responding) { Stop-Process -Id $app.Id; throw 'App not responding' }
           [xml]$saved = Get-Content -Raw -Encoding utf8 (Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml')
           $notes = $saved.SelectNodes('/NoteStore/Notes/NoteData')
