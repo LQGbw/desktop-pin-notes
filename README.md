@@ -10,8 +10,10 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 
 | 系统 | 最新更新包 | 要求 |
 | --- | --- | --- |
-| macOS | [Sticky Mac 下载](https://124.220.171.198/hub/desktop-notes/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
-| Windows | [Sticky Windows 下载](https://124.220.171.198/hub/desktop-notes/Sticky-0.5.0-Windows.zip) | Windows 10/11，.NET Framework 4.x |
+| macOS | [Sticky Mac 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
+| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Windows.zip) | Windows 10/11，.NET Framework 4.x |
+
+项目平台需要登录；以上 GitHub 直链无需项目平台账号。
 
 完整解压后打开 `Sticky.app` 或 `Sticky.exe`。Mac 包为临时签名、未公证预览版；Windows 包未签名。GitHub [历史 Releases](https://github.com/LQGbw/desktop-pin-notes/releases) 可能落后于上面的项目页更新包，请核对版本。
 
