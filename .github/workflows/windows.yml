@@ -2,10 +2,10 @@ name: Build Windows app
 on:
   push:
     branches: [main]
-    paths: ["DesktopNotes.cs", "Start.cmd", "使用说明.txt", ".github/workflows/windows.yml"]
+    paths: ["DesktopNotes.cs", "Assets/**", "tests/**", "Start.cmd", "使用说明.txt", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: windows-release
   cancel-in-progress: false
@@ -19,12 +19,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $compiler /nologo /target:winexe /optimize+ /codepage:65001 /out:dist/Sticky.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs
+          & $compiler /nologo /target:winexe /win32icon:Assets/Sticky.ico /optimize+ /codepage:65001 /out:dist/Sticky.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
           $env:STICKY_DATA_DIRECTORY = Join-Path $env:RUNNER_TEMP 'sticky-smoke'
           New-Item -ItemType Directory -Force $env:STICKY_DATA_DIRECTORY | Out-Null
           $fixture = '<NoteStore><Notes><NoteData><Text>像素便签</Text><Style>pixel</Style><Collapsed>true</Collapsed><Pinned>true</Pinned></NoteData><NoteData><Text>极简便签</Text><Style>minimal</Style><Collapsed>false</Collapsed></NoteData><NoteData><Text>旧版内容</Text></NoteData></Notes></NoteStore>'
           [IO.File]::WriteAllText((Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml'), $fixture)
+          Copy-Item Assets dist/Assets -Recurse
           $app = Start-Process dist/Sticky.exe -PassThru
           Start-Sleep -Seconds 5
           $app.Refresh()
@@ -34,18 +35,7 @@ jobs:
           $notes = $saved.SelectNodes('/NoteStore/Notes/NoteData')
           if ($notes.Count -ne 3) { Write-Host $saved.OuterXml; throw ('Note count changed: ' + $notes.Count) }
           if ($notes[0].Style -ne 'pixel' -or $notes[0].Collapsed -ne 'true') { throw 'Pixel bubble state not preserved' }
-          if ($notes[1].Style -ne 'minimal') { throw 'Minimal style not preserved' }
+          if ($notes[1].Style -ne 'classic' -or $notes[1].ColorIndex -ne '1') { throw 'Legacy green style migration failed' }
           if ($notes[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
           Stop-Process -Id $app.Id
           Remove-Item Env:STICKY_DATA_DIRECTORY
-          Copy-Item 使用说明.txt dist/
-          Set-Content -Encoding utf8 dist/开始使用.txt '解压后双击 Sticky.exe。点击 × 仅收起，右键托盘图标退出。详细操作见使用说明。'
-          Compress-Archive -Path dist/* -DestinationPath DesktopNotes-Windows.zip
-          (Get-FileHash DesktopNotes-Windows.zip -Algorithm SHA256).Hash.ToLower() + '  DesktopNotes-Windows.zip' | Set-Content -Encoding ascii SHA256SUMS.txt
-      - name: Publish downloadable build
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "build-${{ github.run_number }}" DesktopNotes-Windows.zip SHA256SUMS.txt --target "${{ github.sha }}" --title "Sticky v0.3 · Windows #${{ github.run_number }}" --notes 'Sticky：三套可选样式、悬浮球、置顶、锁定、自动保存与托盘恢复。已通过 Windows 编译及启动检查，完整桌面交互仍待实测。' --latest
-          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }

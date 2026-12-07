@@ -10,11 +10,12 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist "%BUILD%" mkdir "%BUILD%"
-"%CSC%" /nologo /target:winexe /optimize+ /codepage:65001 /out:"%BUILD%\Sticky.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll "%~dp0DesktopNotes.cs"
+"%CSC%" /nologo /target:winexe /win32icon:"%~dp0Assets\Sticky.ico" /optimize+ /codepage:65001 /out:"%BUILD%\Sticky.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll "%~dp0DesktopNotes.cs"
 if errorlevel 1 (
   echo.
   echo Build failed. If DesktopNotes is running, exit it from the tray and retry.
   pause
   exit /b 1
 )
+xcopy "%~dp0Assets" "%BUILD%\Assets\" /E /I /Y >nul
 start "" "%BUILD%\Sticky.exe"

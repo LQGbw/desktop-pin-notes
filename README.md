@@ -1,47 +1,53 @@
 # Sticky
 
-Windows / Mac 桌面便签：始终置顶、可选样式、悬浮球、锁定位置和大小、本地自动保存、托盘或菜单栏恢复。
+Windows / macOS 桌面文字便签。当前源码版本 **0.4.0**；此轮上传源码与素材，不发布新安装包。现有下载包仍是旧版本，不能代表以下所有功能。
 
-## 下载运行
+## 当前支持
 
-在 [Releases](https://github.com/LQGbw/desktop-pin-notes/releases/latest) 下载 `DesktopNotes-Windows.zip`，完整解压后双击 `Sticky.exe`。
+| 功能 | macOS | Windows |
+| --- | --- | --- |
+| 多张便签、本地自动保存、置顶、锁定、隐藏和恢复 | 支持 | 支持 |
+| 应用图标与可拖动悬浮球 | 支持 | 支持 |
+| 经典纸条、点阵、铅笔素描、水彩、泡泡玻璃 | 支持 | 支持，渲染效果与 Mac 不完全一致 |
+| 每张便签独立样式与颜色 | 支持；经典纸条支持自定义颜色 | 支持预设色；点阵/材质可自定义 |
+| 屏幕顶部、左侧、右侧吸附，悬停展开 | 支持 | 已实现，完整桌面交互待实机验证 |
+| 全局显示便签 | ⌘⇧S | Ctrl+Shift+S |
+| 语言选择 | 简体中文 / English，重新打开生效 | 简体中文 / English，重新打开生效 |
+| Markdown 行内呈现与字号快捷键 | 支持 | 支持 |
+| 跟随指定外部窗口移动 | 未实现 | 未实现 |
 
-面向 Windows 10 / 11，依赖 .NET Framework 4.x。无需账户或联网。当前为早期试用版本，未签名。自动构建会检查编译和启动，完整中文输入、多屏和高 DPI 交互仍需实际设备验证。
+护眼绿是经典纸条中的颜色；磨砂样式已移除，旧数据自动迁移。材质不依赖联网。
 
-## 使用
+## 操作
 
-- 点击 ＋ 或在便签内按 Ctrl+N 新建。
-- 点击“已置顶 / 置顶”切换；拖动标题区域移动，右下角调整大小。
-- ··· 菜单锁定位置与大小、选择颜色或删除。
-- × 仅收起；双击托盘图标恢复，右键托盘可退出。
-- 内容保存在 `%LOCALAPPDATA%\DesktopNotes\notes.xml`，本机明文保存。
+- ＋ 新建；大头针切换置顶；图标按钮缩为悬浮球；× 隐藏并保留内容。
+- 拖动顶部空白区域靠近顶部、左侧或右侧（18 像素内），松手吸附，保留便签大小。移开约 0.65 秒后收起为小把手，悬停展开。
+- 标题区采用自定义拖动，不触发系统拖到顶部铺满；双击标题区也不放大。窗口大小通过边缘调整（Windows 为右下角）。
+- 输入文字、拖动或打开设置时暂停自动收起。拖离边缘或右键 → 便签操作 → 取消贴边吸附。
+- 右键提供撤销、剪切、复制、粘贴、全选及便签操作；Mac 另有重做。语言选项位于便签操作和菜单栏/托盘菜单。
+- Mac ⌘ + / − / 0 调整或恢复字号；⌘1…6 切换标题；⌘B / I 切换粗体/斜体；⌘` 行内代码。Windows 使用 Ctrl，行内代码可直接输入反引号。
+- `#` 至 `######`、`**粗体**`、`*斜体*`、反引号代码会呈现格式，同时保留原始 Markdown 标记。
 
-## 从源码运行
+## 全屏和全局唤醒
 
-双击 `Start.cmd`，使用 Windows 自带的 .NET Framework 编译器构建。程序写入 `%LOCALAPPDATA%\DesktopNotes\bin`。
+Mac 使用非激活面板与跨空间设置；显示全部不会主动激活整个应用，避免主动跳回原桌面。快捷键和菜单栏的“显示全部”临时将便签浮起，失去焦点后恢复保存的置顶设置。全屏空间、刘海屏及第三方窗口管理工具仍需实际使用验证，不能保证覆盖系统安全界面或所有独占全屏应用。
 
-## 构建与页面
+Mac 无需 iBar：移到屏幕顶端显示系统菜单栏，点 Sticky → 显示全部；也可点击 Dock 图标。Windows 可使用托盘。全局快捷键注册冲突会提示，仍可用菜单恢复；无需键盘监听或辅助功能权限。
 
-GitHub Actions 在 main 更新时使用 Windows 编译器构建，进行启动检查并发布下载包。`site/` 为静态介绍页，可挂在现有平台子目录下。
+## 源码与旧版下载
 
-截图、云同步、开机自启和全局快捷键不在本版范围内。
+- Windows 10/11、.NET Framework 4.x：双击 `Start.cmd` 从源码编译运行。
+- Mac Apple 芯片、macOS 13+：源码位于 `macos/DesktopNotes.swift`；`bash macos/build.sh` 会手动生成应用包。当前未签名公证。
+- [旧版 Windows 下载](https://github.com/LQGbw/desktop-pin-notes/releases/latest)
+- [旧版 Mac 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/DesktopNotes-Mac-arm64.zip)
+- [更新日志](CHANGELOG.md)
 
-## Mac
+main 推送运行 Windows 编译/启动检查和 Mac 编译检查，不自动发布安装包。Mac 仍支持手动推送 `mac-v*` 标签发布；本轮不创建标签。
 
-[下载 Apple 芯片 Mac 版](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/DesktopNotes-Mac-arm64.zip)。支持 macOS 13 及以上，解压后打开「Sticky.app」。当前为未公证的预览版。
+数据保留在原目录：Windows `%LOCALAPPDATA%\DesktopNotes\notes.xml`；Mac `~/Library/Application Support/DesktopPinNotes/notes.json`。本机明文保存，无云同步。
 
-Mac 新增：透明度、六色圆形色板与系统调色盘、悬浮球、角落关闭与删除、普通/置顶层级与本层前后排序。Windows 版已同步悬浮球与样式选择。
+## 验证
 
-源码在 `macos/`；运行 `bash macos/build.sh` 生成 Apple 芯片应用包。推送 `mac-v*` 标签会通过 GitHub Actions 构建并发布独立 Mac 版本，不改变 Windows 的 latest 下载。
+`bash tests/check-macos-edge.sh`：需要图形会话，使用内存测试数据，覆盖吸附几何、延迟收起、展开、拖动保护、锁定和内容尺寸保留。不会写入用户便签。
 
-Mac 使用非激活浮动面板支持全屏空间；菜单栏“显示全部”不再主动切换应用。顶部菜单栏隐藏时把鼠标移到屏幕最上沿。普通层不保证覆盖全屏应用。
-
-
-## Sticky v0.3：样式与悬浮球
-
-- 每张便签可独立选择“经典纸条 / 极简白 / 蓝紫像素”，重启后保留。
-- Mac：点击调节图标 → 便签样式；Windows：点击 ··· → 便签样式。
-- 选择经典色板颜色会返回经典纸条；像素样式使用蓝紫色点阵装饰与等宽字体，中文由系统字体回退显示。
-- 两个平台均可缩成可拖动的悬浮球，单击展开，右键关闭或删除。锁定时球也不能移动。
-- Mac 悬浮球改为 48px 便签图标，取消旧的“记”字设计。
-- 品牌改为 Sticky；保留旧数据目录和 Mac bundle ID，继续读取已有便签。
+语言翻译对照位于 `locales/en.json`，当前嵌入两端单文件源码。系统调色盘、系统确认按钮等仍可能跟随系统语言。

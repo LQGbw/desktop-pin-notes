@@ -1,0 +1,15 @@
+name: Check Mac source
+on:
+  push:
+    branches: [main]
+    paths: ["macos/**", "tests/**", ".github/workflows/macos-check.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile without packaging
+        run: swiftc -target arm64-apple-macosx13.0 macos/DesktopNotes.swift -o /tmp/Sticky-check

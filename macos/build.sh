@@ -9,8 +9,10 @@ python3 - <<'PY'
 import plistlib
 from pathlib import Path
 p=Path('dist/mac/Sticky.app/Contents/Info.plist')
-p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'Sticky','CFBundleDisplayName':'Sticky','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.3.0','CFBundleVersion':'5','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication'}))
+p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdentifier':'io.github.lqgbw.desktop-pin-notes','CFBundleName':'Sticky','CFBundleDisplayName':'Sticky','CFBundlePackageType':'APPL','CFBundleShortVersionString':'0.4.0','CFBundleVersion':'6','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','CFBundleIconFile':'StickyIcon'}))
 PY
+mkdir -p dist/mac/Sticky.app/Contents/Resources
+cp Assets/material-*.png Assets/StickyIcon.png Assets/StickyIcon.icns dist/mac/Sticky.app/Contents/Resources/
 codesign --force --deep --sign - dist/mac/Sticky.app
 codesign --verify --deep --strict dist/mac/Sticky.app
 cp macos/使用说明.txt dist/mac/Readme-Mac.txt
