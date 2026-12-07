@@ -452,12 +452,19 @@ final class StickyEditor: NSTextView {
             if action == #selector(redoNote) { entry.isEnabled=undoManager?.canRedo == true }
             menu.addItem(entry)
         }
-        if let noteWindow = noteWindow { menu.addItem(.separator()); menu.addItem(noteWindow.windowMenu()) }
+        if let noteWindow = noteWindow {
+            menu.delegate=noteWindow
+            menu.addItem(.separator())
+            for (title,action) in [(L("绑定窗口…"),#selector(NoteWindow.bindWindow)),(L("跟随 App…"),#selector(NoteWindow.bindApp))] {
+                let item=NSMenuItem(title:title,action:action,keyEquivalent:""); item.target=noteWindow; menu.addItem(item)
+            }
+            menu.addItem(noteWindow.windowMenu())
+        }
         return menu
     }
 }
 
-final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
+final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDelegate {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     unowned let owner: NotesApp
@@ -480,6 +487,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     var edgeTab: EdgeTabWindow?
     var edgeTimer: Timer?
     var edgeHidden=false
+    var contextMenuOpen=false
+    var spaceSettlesUntil=Date.distantPast
     var edgeApplying=false
     var edgeDragPending=false
     var dockEditing=false
@@ -543,6 +552,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         // Keep the panel editable without activating the app or leaving a full-screen Space.
         hidesOnDeactivate = false; becomesKeyOnlyIfNeeded = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .fullScreenDisallowsTiling]
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(activeSpaceChanged),name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
         let root = NoteSurface(); contentView = root
         let add = icon("plus", L("新建便签"), #selector(addNote))
         configure(settings, "slider.horizontal.3", L("外观"), #selector(openSettings))
@@ -604,6 +614,14 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
         opacitySlider.setAccessibilityLabel(L("不透明度")); opacitySlider.widthAnchor.constraint(equalToConstant: 238).isActive = true
         opacityLabel.font = .systemFont(ofSize: 11); stack.addArrangedSubview(opacityLabel); stack.addArrangedSubview(opacitySlider)
         popover.contentViewController = controller; popover.contentSize = NSSize(width: 270,height: 196); popover.behavior = .transient
+    }
+    func menuWillOpen(_ menu:NSMenu) { contextMenuOpen=true; edgeOutsideSince=nil }
+    func menuDidClose(_ menu:NSMenu) { contextMenuOpen=false; edgeOutsideSince=nil }
+    @objc func activeSpaceChanged() {
+        spaceSettlesUntil=Date().addingTimeInterval(0.5)
+        edgeOutsideSince=nil
+        if let follower=follower, !follower.suspended { orderOut(nil); follower.hiddenByTarget=true }
+        if edgeHidden && note.collapsed != true { edgeTab?.orderFrontRegardless() }
     }
     func windowMenu() -> NSMenuItem {
         let item = NSMenuItem(title: L("便签操作"), action: nil,keyEquivalent: "")
@@ -814,7 +832,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     }
     func windowDidResize(_ notification: Notification) { if !edgeApplying && note.edgeDock != nil { positionEdge() }; owner.changed() }
     func windowDidResignKey(_ notification: Notification) { dockEditing=false; level=note.pinned ? .floating:.normal; _ = owner.save() }
-    deinit { fadeTimer?.invalidate(); follower?.stop(); edgeTimer?.invalidate(); NotificationCenter.default.removeObserver(self) }
+    deinit { NSWorkspace.shared.notificationCenter.removeObserver(self); fadeTimer?.invalidate(); follower?.stop(); edgeTimer?.invalidate(); NotificationCenter.default.removeObserver(self) }
     static func nearestEdge(_ rect:NSRect,in area:NSRect) -> String? {
         let candidates:[(String,CGFloat)]=[("top",abs(area.maxY-rect.maxY)),("left",abs(area.minX-rect.minX)),("right",abs(area.maxX-rect.maxX))]
         return candidates.filter { $0.1 <= 18 }.min(by:{ $0.1 < $1.1 })?.0
@@ -849,7 +867,7 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     func stopEdgeDock() { cancelFade(); edgeTimer?.invalidate(); edgeTimer=nil; edgeTab?.orderOut(nil); edgeHidden=false; edgeOutsideSince=nil; edgeDragPending=false }
     func edgeTick(now:Date=Date(),point:NSPoint=NSEvent.mouseLocation,buttons:Int=Int(NSEvent.pressedMouseButtons)) {
         if edgeDragPending { if buttons==0 { finishEdgeDrag() }; return }
-        guard note.edgeDock != nil, note.collapsed != true, !fading else { return }
+        guard note.edgeDock != nil, note.collapsed != true, !fading, !contextMenuOpen, Date()>=spaceSettlesUntil else { return }
         if edgeHidden {
             if edgeTab?.isVisible == true && edgeTab!.frame.contains(point) { revealEdge() }
             return
@@ -986,7 +1004,7 @@ final class WindowFollower {
     }
     func tick() {
         guard let note=note else { stop(); return }
-        if suspended { return }
+        if suspended || note.contextMenuOpen || Date()<note.spaceSettlesUntil { return }
         guard AXIsProcessTrusted() else { note.unbindWindow(); return }
         if app==nil {
             guard Date()<deadline else { note.unbindWindow(); note.footer.stringValue=L("未选择目标，请重试"); return }
@@ -1014,6 +1032,18 @@ final class WindowFollower {
             note.orderOut(nil); hiddenByTarget=true; return
         }
         readFailures=0
+        // AX focused windows can remain stale after a Space switch. Check visible geometry.
+        if let windows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] {
+            let visible=windows.contains { info in
+                guard (info[kCGWindowOwnerPID as String] as? Int)==Int(app.processIdentifier),
+                      (info[kCGWindowLayer as String] as? Int)==0,
+                      let bounds=info[kCGWindowBounds as String] as? NSDictionary,
+                      let cg=CGRect(dictionaryRepresentation:bounds) else { return false }
+                let r=Self.cocoaRect(position:cg.origin,size:cg.size,desktopTop:NSScreen.screens.first?.frame.maxY ?? 0)
+                return abs(r.minX-rect.minX)<3 && abs(r.minY-rect.minY)<3 && abs(r.width-rect.width)<3 && abs(r.height-rect.height)<3
+            }
+            if !visible { note.orderOut(nil); hiddenByTarget=true; return }
+        }
         if !note.manualDragging {
             note.edgeApplying=true
             let origin=NSPoint(x:rect.maxX+offset.x-note.frame.width,y:rect.maxY+offset.y-note.frame.height)
