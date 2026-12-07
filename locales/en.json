@@ -105,5 +105,14 @@
   "打开系统设置": "Open System Settings",
   "请在 10 秒内切换到目标窗口": "Switch to the target window within 10 seconds",
   "未选择目标，请重试": "No target selected. Try again.",
-  "跟随：": "Following: "
+  "跟随：": "Following: ",
+  "辅助功能权限尚未生效": "Accessibility permission is not active",
+  "如果已经开启，可能授权的是更新前的 Sticky。请在辅助功能列表移除旧条目，再添加下面这份应用并开启权限，然后退出并重新打开 Sticky。": "If already enabled, the permission may belong to an earlier build. Remove the old Sticky entry, add the app below, enable access, then quit and reopen Sticky.",
+  "窗口": "Window",
+  "选择要跟随的 App": "Choose an app to follow",
+  "选择要绑定的窗口": "Choose a window to attach to",
+  "没有读取到可用窗口。请打开一个普通窗口；如果已经打开，请检查权限是否授予了当前这份 Sticky。无需全屏。": "No available windows were found. Open a normal window; if one is already open, check that permission was granted to this copy of Sticky. Full screen is not required.",
+  "绑定": "Attach",
+  "跟随 App：": "Following app: ",
+  "绑定窗口：": "Attached window: "
 }

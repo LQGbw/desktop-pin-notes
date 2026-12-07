@@ -6,6 +6,16 @@ import ApplicationServices
 enum Loc {
     static var language:String { UserDefaults.standard.string(forKey:"StickyLanguage") ?? "zh-Hans" }
     static let english:[String:String] = [
+        "辅助功能权限尚未生效": "Accessibility permission is not active",
+        "如果已经开启，可能授权的是更新前的 Sticky。请在辅助功能列表移除旧条目，再添加下面这份应用并开启权限，然后退出并重新打开 Sticky。": "If already enabled, the permission may belong to an earlier build. Remove the old Sticky entry, add the app below, enable access, then quit and reopen Sticky.",
+        "窗口": "Window",
+        "选择要跟随的 App": "Choose an app to follow",
+        "选择要绑定的窗口": "Choose a window to attach to",
+        "没有读取到可用窗口。请打开一个普通窗口；如果已经打开，请检查权限是否授予了当前这份 Sticky。无需全屏。": "No available windows were found. Open a normal window; if one is already open, check that permission was granted to this copy of Sticky. Full screen is not required.",
+        "绑定": "Attach",
+        "跟随 App：": "Following app: ",
+        "绑定窗口：": "Attached window: ",
+
         "绑定窗口…": "Attach to a window…",
         "跟随 App…": "Follow an app…",
         "取消窗口跟随": "Detach from window",
@@ -912,9 +922,9 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDel
         let started=ProcessInfo.processInfo.systemUptime
         let timer=Timer(timeInterval:0.016,repeats:true) { [weak self] timer in
             guard let self=self, self.fadeGeneration==generation else { timer.invalidate(); return }
-            let t=min(1,(ProcessInfo.processInfo.systemUptime-started)/(show ? 0.46:0.36))
+            let t=min(1,(ProcessInfo.processInfo.systemUptime-started)/(show ? (docking ? 0.46:0.30):0.36))
             // Limit rebound to twelve points, even with very large notes.
-            let progress:Double = show ? max(-12/max(1,abs(Double(distance))),Self.springOffset(t)) : t*t*(3-2*t)
+            let progress:Double = show ? (docking ? max(-12/max(1,abs(Double(distance))),Self.springOffset(t)) : pow(1-t,3)) : t*t*(3-2*t)
             self.motionMove(NSPoint(x:origin.x+dx*progress,y:origin.y+dy*progress))
             self.alphaValue=opacity
             if t>=1 {
@@ -927,21 +937,47 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate, NSMenuDel
 
     @objc func bindWindow() { beginFollow(appMode:false) }
     @objc func bindApp() { beginFollow(appMode:true) }
+    static var lastPermissionNotice=Date.distantPast
     func beginFollow(appMode:Bool) {
         guard !note.locked else { return }
         guard AXIsProcessTrusted() else {
-            let alert=NSAlert(); alert.messageText=L("需要辅助功能权限")
-            alert.informativeText=L("请在系统设置的隐私与安全性 → 辅助功能中允许 Sticky，随后重新选择绑定。仅用于读取窗口位置。")
+            footer.stringValue=L("辅助功能权限尚未生效")
+            guard Date().timeIntervalSince(Self.lastPermissionNotice)>60 else { return }
+            Self.lastPermissionNotice=Date()
+            let alert=NSAlert(); alert.messageText=L("辅助功能权限尚未生效")
+            alert.informativeText=L("如果已经开启，可能授权的是更新前的 Sticky。请在辅助功能列表移除旧条目，再添加下面这份应用并开启权限，然后退出并重新打开 Sticky。")+"\n\n"+Bundle.main.bundlePath
             alert.addButton(withTitle:L("打开系统设置")); alert.addButton(withTitle:L("取消"))
-            if alert.runModal() == .alertFirstButtonReturn {
-                NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-            }
+            if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
             return
         }
-        unbindWindow(); detachEdge(); follower=WindowFollower(note:self,appMode:appMode)
-        footer.stringValue=L("请在 10 秒内切换到目标窗口")
-        NSApp.activate(ignoringOtherApps:true)
-        follower?.start()
+        var candidates:[(NSRunningApplication,AXUIElement,String)]=[]
+        for app in NSWorkspace.shared.runningApplications.sorted(by:{ ($0.localizedName ?? "") < ($1.localizedName ?? "") }) where app.activationPolicy == .regular && app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            let element=AXUIElementCreateApplication(app.processIdentifier); AXUIElementSetMessagingTimeout(element,0.15)
+            let windows=WindowFollower.attribute(element,kAXWindowsAttribute) as? [AXUIElement] ?? []
+            for (index,window) in windows.enumerated() {
+                AXUIElementSetMessagingTimeout(window,0.15)
+                guard WindowFollower.rect(window) != nil, (WindowFollower.attribute(window,kAXMinimizedAttribute) as? Bool) != true else { continue }
+                let title=WindowFollower.attribute(window,kAXTitleAttribute) as? String ?? ""
+                let label=(app.localizedName ?? "App")+" — "+(title.isEmpty ? L("窗口")+" \(index+1)":title)
+                candidates.append((app,window,label))
+                if appMode { break }
+            }
+        }
+        let alert=NSAlert(); alert.messageText=appMode ? L("选择要跟随的 App"):L("选择要绑定的窗口")
+        guard !candidates.isEmpty else {
+            alert.informativeText=L("没有读取到可用窗口。请打开一个普通窗口；如果已经打开，请检查权限是否授予了当前这份 Sticky。无需全屏。")
+            alert.addButton(withTitle:L("取消")); alert.runModal(); return
+        }
+        let picker=NSPopUpButton(frame:NSRect(x:0,y:0,width:440,height:28))
+        for item in candidates { picker.addItem(withTitle:appMode ? (item.0.localizedName ?? "App"):item.2) }
+        alert.accessoryView=picker; alert.addButton(withTitle:L("绑定")); alert.addButton(withTitle:L("取消"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let selected=candidates[picker.indexOfSelectedItem]
+        unbindWindow(); detachEdge()
+        let follow=WindowFollower(note:self,appMode:appMode); follow.app=selected.0; follow.target=selected.1; follow.offset=NSPoint(x:-12,y:-12)
+        follower=follow; follow.updateStatus(); follow.start()
+        selected.0.activate(options:[])
+        if !appMode { AXUIElementPerformAction(selected.1,kAXRaiseAction as CFString) }
     }
     @objc func unbindWindow() {
         let wasHidden=follower?.hiddenByTarget == true
@@ -1000,6 +1036,12 @@ final class WindowFollower {
     static func cocoaRect(position:CGPoint,size:CGSize,desktopTop:CGFloat)->NSRect {
         NSRect(x:position.x,y:desktopTop-position.y-size.height,width:size.width,height:size.height)
     }
+    func updateStatus() {
+        guard let note=note, let app=app else { return }
+        let title=target.flatMap { Self.attribute($0,kAXTitleAttribute) as? String } ?? ""
+        let text=(appMode ? L("跟随 App："):L("绑定窗口："))+(app.localizedName ?? "App")+(title.isEmpty ? "":" · "+title)
+        note.footer.stringValue=text; note.footer.toolTip=text
+    }
     func updateOffset() {
         guard let note=note, let target=target, let rect=Self.rect(target) else { return }
         offset=NSPoint(x:note.frame.maxX-rect.maxX,y:note.frame.maxY-rect.maxY)
@@ -1007,7 +1049,7 @@ final class WindowFollower {
     func tick() {
         guard let note=note else { stop(); return }
         if suspended || note.contextMenuOpen || Date()<note.spaceSettlesUntil { return }
-        guard AXIsProcessTrusted() else { note.unbindWindow(); return }
+        guard AXIsProcessTrusted() else { note.unbindWindow(); note.footer.stringValue=L("辅助功能权限尚未生效"); return }
         if app==nil {
             guard Date()<deadline else { note.unbindWindow(); note.footer.stringValue=L("未选择目标，请重试"); return }
             guard let front=NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
@@ -1018,6 +1060,7 @@ final class WindowFollower {
         }
         guard let app=app, !app.isTerminated else { note.unbindWindow(); return }
         if appMode, let window=Self.focused(app) { target=window }
+        updateStatus()
         guard let target=target else { return }
         let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
         let focused=Self.focused(app)
@@ -1042,7 +1085,7 @@ final class WindowFollower {
                       let bounds=info[kCGWindowBounds as String] as? NSDictionary,
                       let cg=CGRect(dictionaryRepresentation:bounds) else { return false }
                 let r=Self.cocoaRect(position:cg.origin,size:cg.size,desktopTop:NSScreen.screens.first?.frame.maxY ?? 0)
-                return abs(r.minX-rect.minX)<3 && abs(r.minY-rect.minY)<3 && abs(r.width-rect.width)<3 && abs(r.height-rect.height)<3
+                return r.intersection(rect).area / max(1,max(r.area,rect.area)) > 0.85
             }
             if !visible { note.orderOut(nil); hiddenByTarget=true; return }
         }

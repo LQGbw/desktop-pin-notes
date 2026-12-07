@@ -13,7 +13,7 @@ p.write_bytes(plistlib.dumps({'CFBundleExecutable':'DesktopNotes','CFBundleIdent
 PY
 mkdir -p dist/mac/Sticky.app/Contents/Resources
 cp Assets/material-*.png Assets/StickyIcon.png Assets/StickyIcon.icns dist/mac/Sticky.app/Contents/Resources/
-codesign --force --deep --sign - dist/mac/Sticky.app
+codesign --force --deep --sign "${STICKY_SIGN_IDENTITY:--}" dist/mac/Sticky.app
 codesign --verify --deep --strict dist/mac/Sticky.app
 cp macos/使用说明.txt dist/mac/Readme-Mac.txt
 cp README.md CHANGELOG.md dist/mac/

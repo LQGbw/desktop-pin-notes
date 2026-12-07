@@ -594,8 +594,8 @@ class NoteWindow : Form {
         var clock=System.Diagnostics.Stopwatch.StartNew();
         motionTimer=new System.Windows.Forms.Timer { Interval=16 };
         motionTimer.Tick+=delegate {
-            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(show ? 460:360));
-            double progress=show ? (t>=1 ? 0:Math.Max(-12.0/Math.Max(1,Math.Abs(distance)),Math.Exp(-7*t)*Math.Cos(10*t))) : t*t*(3-2*t);
+            double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(show ? (docking ? 460:300):360));
+            double progress=show ? (docking ? (t>=1 ? 0:Math.Max(-12.0/Math.Max(1,Math.Abs(distance)),Math.Exp(-7*t)*Math.Cos(10*t))) : Math.Pow(1-t,3)) : t*t*(3-2*t);
             Location=new Point(origin.X+(int)(dx*progress),origin.Y+(int)(dy*progress));
             Opacity=1;
             if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Location=origin; motionOrigin=null; Opacity=1; }
