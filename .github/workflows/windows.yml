@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $compiler /nologo /target:exe /main:FollowChecks /codepage:65001 /out:dist/FollowChecks.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs tests/FollowChecks.cs
+          & $compiler /nologo /target:exe /main:FollowChecks /codepage:65001 /out:dist/FollowChecks.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs .\tests\FollowChecks.cs
           if ($LASTEXITCODE -ne 0) { throw 'Follow test compilation failed' }
           $env:STICKY_DATA_DIRECTORY = Join-Path $env:RUNNER_TEMP 'sticky-follow-test'
           New-Item -ItemType Directory -Force $env:STICKY_DATA_DIRECTORY | Out-Null
