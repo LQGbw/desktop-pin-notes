@@ -58,6 +58,8 @@ enum Loc {
         "始终置顶": "Always on top",
         "锁定位置和大小": "Lock position and size",
         "吸附到顶部": "Dock to top",
+        "吸附到左侧": "Dock to left",
+        "吸附到右侧": "Dock to right",
         "取消贴边吸附": "Detach from edge",
         "本层最前": "Bring forward",
         "本层最后": "Send backward",
@@ -592,6 +594,8 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
             (L("始终置顶"), #selector(togglePin), note.pinned),
             (L("锁定位置和大小"), #selector(toggleLock), note.locked),
             (L("吸附到顶部"), #selector(dockTop), note.edgeDock == "top"),
+            (L("吸附到左侧"), #selector(dockLeft), note.edgeDock == "left"),
+            (L("吸附到右侧"), #selector(dockRight), note.edgeDock == "right"),
             (L("取消贴边吸附"), #selector(detachEdge), false),
             (L("本层最前"), #selector(bringFront), false),
             (L("本层最后"), #selector(sendBack), false),
@@ -838,7 +842,13 @@ final class NoteWindow: NSPanel, NSWindowDelegate, NSTextViewDelegate {
     func revealEdge() {
         edgeHidden=false; edgeTab?.orderOut(nil); level = .floating; orderFrontRegardless(); edgeOutsideSince=nil; dockEditing=false
     }
-    @objc func dockTop() { guard !note.locked else { return }; note.edgeDock="top"; dockEditing=false; startEdgeDock(); owner.changed() }
+    func dock(to edge:String) {
+        guard !note.locked, ["top","left","right"].contains(edge) else { return }
+        note.edgeDock=edge; dockEditing=false; startEdgeDock(); owner.changed()
+    }
+    @objc func dockTop() { dock(to:"top") }
+    @objc func dockLeft() { dock(to:"left") }
+    @objc func dockRight() { dock(to:"right") }
     @objc func detachEdge() {
         let wasHidden=edgeHidden; note.edgeDock=nil; stopEdgeDock(); level=note.pinned ? .floating:.normal
         if wasHidden { makeKeyAndOrderFront(nil) }; owner.changed()

@@ -9,6 +9,9 @@ using System.Xml.Serialization;
 using System.Text.RegularExpressions;
 
 
+[assembly: System.Reflection.AssemblyVersion("0.4.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.4.1.0")]
+
 static class Loc {
     static readonly string path=Path.Combine(Environment.GetEnvironmentVariable("STICKY_DATA_DIRECTORY") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopNotes"),"language.txt");
     static string language=Read();
@@ -67,6 +70,8 @@ static class Loc {
         {"始终置顶", "Always on top"},
         {"锁定位置和大小", "Lock position and size"},
         {"吸附到顶部", "Dock to top"},
+        {"吸附到左侧", "Dock to left"},
+        {"吸附到右侧", "Dock to right"},
         {"取消贴边吸附", "Detach from edge"},
         {"本层最前", "Bring forward"},
         {"本层最后", "Send backward"},
@@ -324,7 +329,11 @@ class NoteWindow : Form {
         ToolStripMenuItem pinned = new ToolStripMenuItem(Loc.T("始终置顶"));
         pinned.Click += delegate { Data.Pinned = !Data.Pinned; RefreshStyle(); app.Changed(); };
         menu.Items.Add(pinned);
-        menu.Items.Add(Loc.T("吸附到顶部"),null,delegate { if(Data.Locked) return; Data.EdgeDock="top"; edgeEditing=false; StartEdgeDock(); app.Changed(); });
+        ToolStripMenuItem dockTop=new ToolStripMenuItem(Loc.T("吸附到顶部"));
+        ToolStripMenuItem dockLeft=new ToolStripMenuItem(Loc.T("吸附到左侧"));
+        ToolStripMenuItem dockRight=new ToolStripMenuItem(Loc.T("吸附到右侧"));
+        dockTop.Click+=delegate { DockTo("top"); }; dockLeft.Click+=delegate { DockTo("left"); }; dockRight.Click+=delegate { DockTo("right"); };
+        menu.Items.Add(dockTop); menu.Items.Add(dockLeft); menu.Items.Add(dockRight);
         menu.Items.Add(Loc.T("取消贴边吸附"),null,delegate { DetachEdge(); });
         ToolStripMenuItem locked = new ToolStripMenuItem(Loc.T("锁定位置与大小"));
         locked.Click += delegate { Data.Locked = !Data.Locked; RefreshStyle(); app.Changed(); };
@@ -371,6 +380,8 @@ class NoteWindow : Form {
         menu.Items.Add(Loc.Menu(app.Save));
         menu.Opening += delegate {
             pinned.Checked = Data.Pinned; locked.Checked = Data.Locked;
+            dockTop.Checked=Data.EdgeDock=="top"; dockLeft.Checked=Data.EdgeDock=="left"; dockRight.Checked=Data.EdgeDock=="right";
+            dockTop.Enabled=dockLeft.Enabled=dockRight.Enabled=!Data.Locked;
             bool pixel=Data.Style=="pixel", frost=IsMaterial; colors.Text=pixel?Loc.T("点阵颜色"):frost?Loc.T("材质颜色"):Loc.T("便签颜色"); customDot.Visible=pixel || frost; customDot.Text=Loc.T("自定义颜色…"); colors.Visible=true;
             for (int i=0;i<names.Length;i++) { colors.DropDownItems[i].Text=pixel?dotNames[i]:frost?frostNames[i]:names[i]; colors.DropDownItems[i].Visible=pixel || frost || i<4; }
             for (int i=0; i<styleKeys.Length; i++) ((ToolStripMenuItem)styles.DropDownItems[i]).Checked = Data.Style == styleKeys[i];
@@ -551,6 +562,10 @@ class NoteWindow : Form {
             if(edgeTab==null) edgeTab=new EdgeTabWindow(this);
             edgeTab.Bounds=Data.EdgeDock=="top"?new Rectangle(Left+Width/2-24,area.Top,48,9):new Rectangle(Data.EdgeDock=="left"?area.Left:area.Right-9,Top+Height/2-24,9,48);
         } finally { edgeApplying=false; }
+    }
+    internal void DockTo(string edge) {
+        if(Data.Locked || (edge!="top" && edge!="left" && edge!="right")) return;
+        Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
     }
     void StartEdgeDock() {
         PositionEdge(); edgeOutsideSince=null;

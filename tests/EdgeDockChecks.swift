@@ -63,3 +63,21 @@ assert(window.isVisible)
 owner.applicationWillTerminate(Notification(name:NSApplication.willTerminateNotification))
 window.hideNote(); owner.pending?.cancel()
 print("PASS: wake preserves size and pin preference; no system title drag; fullscreen panel flags; translations; hotkey registration, dispatch and cleanup")
+
+for edge in ["left","right"] {
+    window.note.locked=false; window.expand(); window.dock(to:edge)
+    let size=window.frame.size
+    assert(window.note.edgeDock==edge)
+    let r=window.edgeTab!.frame
+    assert(r.width==9 && r.height==48)
+    assert(abs((edge=="left" ? r.minX:r.maxX)-(edge=="left" ? window.edgeArea.minX:window.edgeArea.maxX))<1)
+    window.tuckEdge(); assert(window.edgeHidden && window.edgeTab!.isVisible)
+    window.edgeTick(point:NSPoint(x:r.midX,y:r.midY),buttons:0)
+    assert(window.isVisible && !window.edgeHidden && window.frame.size==size)
+    let restored=try JSONDecoder().decode(Note.self,from:JSONEncoder().encode(window.snapshot()))
+    assert(restored.edgeDock==edge && restored.text==data.text)
+    window.note.locked=true; window.dock(to:edge=="left" ? "right":"left"); assert(window.note.edgeDock==edge)
+    window.note.locked=false; window.detachEdge(); assert(window.note.edgeDock==nil)
+}
+window.hideNote(); owner.pending?.cancel()
+print("PASS: left/right menu docking, side handle geometry, hover reveal, persistence, size preservation and lock")

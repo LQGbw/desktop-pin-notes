@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: ["DesktopNotes.cs", "Assets/**", "tests/**", "Start.cmd", "使用说明.txt", ".github/workflows/windows.yml"]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
@@ -23,7 +24,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
           $env:STICKY_DATA_DIRECTORY = Join-Path $env:RUNNER_TEMP 'sticky-smoke'
           New-Item -ItemType Directory -Force $env:STICKY_DATA_DIRECTORY | Out-Null
-          $fixture = '<NoteStore><Notes><NoteData><Text>像素便签</Text><Style>pixel</Style><Collapsed>true</Collapsed><Pinned>true</Pinned></NoteData><NoteData><Text>极简便签</Text><Style>minimal</Style><Collapsed>false</Collapsed></NoteData><NoteData><Text>旧版内容</Text></NoteData></Notes></NoteStore>'
+          $fixture = '<NoteStore><Notes><NoteData><Text>像素便签</Text><Style>pixel</Style><Collapsed>true</Collapsed><Pinned>true</Pinned></NoteData><NoteData><Text>极简便签</Text><Style>minimal</Style><Collapsed>false</Collapsed><EdgeDock>left</EdgeDock></NoteData><NoteData><Text>旧版内容</Text><EdgeDock>right</EdgeDock></NoteData></Notes></NoteStore>'
           [IO.File]::WriteAllText((Join-Path $env:STICKY_DATA_DIRECTORY 'notes.xml'), $fixture)
           Copy-Item Assets dist/Assets -Recurse
           $app = Start-Process dist/Sticky.exe -PassThru -RedirectStandardError dist/stderr.txt -RedirectStandardOutput dist/stdout.txt
@@ -36,6 +37,19 @@ jobs:
           if ($notes.Count -ne 3) { Write-Host $saved.OuterXml; throw ('Note count changed: ' + $notes.Count) }
           if ($notes[0].Style -ne 'pixel' -or $notes[0].Collapsed -ne 'true') { throw 'Pixel bubble state not preserved' }
           if ($notes[1].Style -ne 'classic' -or $notes[1].ColorIndex -ne '1') { throw 'Legacy green style migration failed' }
+          if ($notes[1].EdgeDock -ne 'left' -or $notes[2].EdgeDock -ne 'right') { throw 'Side docking state not preserved' }
           if ($notes[2].Text -ne '旧版内容') { throw 'Legacy note not preserved' }
           Stop-Process -Id $app.Id
           Remove-Item Env:STICKY_DATA_DIRECTORY
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          Copy-Item README.md,CHANGELOG.md,使用说明.txt dist/
+          Compress-Archive -Path dist/Sticky.exe,dist/Assets,dist/README.md,dist/CHANGELOG.md,dist/使用说明.txt -DestinationPath DesktopNotes-Windows.zip
+          (Get-FileHash DesktopNotes-Windows.zip -Algorithm SHA256).Hash.ToLower() + '  DesktopNotes-Windows.zip' | Set-Content -Encoding ascii SHA256SUMS-Windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: |
+            DesktopNotes-Windows.zip
+            SHA256SUMS-Windows.txt

@@ -94,5 +94,7 @@
   "展开 Sticky 便签": "Expand Sticky note",
   "⌘ + / −：放大 / 缩小字号\n⌘0：恢复默认字号\n⌘1…6：设置当前行标题，重复按取消\n⌘B / ⌘I：粗体 / 斜体\n⌘`：行内代码\n\n也可直接输入 # 标题、## 二级标题，最多六级；**粗体**、*斜体* 和 `代码` 会实时呈现。标记保留，复制后仍是 Markdown。": "⌘⇧S: Show all notes (global)\n⌘ + / −: Font size\n⌘0: Reset size\n⌘1…6: Toggle heading\n⌘B / ⌘I: Bold / Italic\n⌘`: Inline code\n\n# headings, **bold**, *italic*, `code`. Markdown markers are preserved.",
   "保存失败，内容仍在当前窗口中。请不要退出，检查磁盘空间及文件权限。\n\n": "Cannot save. Notes remain in the window. Check disk space and permissions before quitting.\n\n",
-  "Ctrl + / -：放大 / 缩小字号\nCtrl+0：恢复字号\nCtrl+1…6：标题级别，再按取消\nCtrl+B / Ctrl+I：粗体 / 斜体\n\n支持 # 至 ###### 标题、**粗体**、*斜体* 和 `代码`，保留 Markdown 标记。": "Ctrl+Shift+S: Show all notes (global)\nCtrl + / -: Font size\nCtrl+0: Reset size\nCtrl+1…6: Toggle heading\nCtrl+B / Ctrl+I: Bold / Italic\n\n# headings, **bold**, *italic*, `code`. Markdown markers are preserved."
+  "Ctrl + / -：放大 / 缩小字号\nCtrl+0：恢复字号\nCtrl+1…6：标题级别，再按取消\nCtrl+B / Ctrl+I：粗体 / 斜体\n\n支持 # 至 ###### 标题、**粗体**、*斜体* 和 `代码`，保留 Markdown 标记。": "Ctrl+Shift+S: Show all notes (global)\nCtrl + / -: Font size\nCtrl+0: Reset size\nCtrl+1…6: Toggle heading\nCtrl+B / Ctrl+I: Bold / Italic\n\n# headings, **bold**, *italic*, `code`. Markdown markers are preserved.",
+  "吸附到左侧": "Dock to left",
+  "吸附到右侧": "Dock to right"
 }

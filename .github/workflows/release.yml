@@ -1,0 +1,35 @@
+name: Release Sticky
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-package
+          path: |
+            dist/DesktopNotes-Mac-arm64.zip
+            dist/SHA256SUMS-Mac.txt
+  publish:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish both platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "Sticky $GITHUB_REF_NAME" --notes-file CHANGELOG.md --latest
