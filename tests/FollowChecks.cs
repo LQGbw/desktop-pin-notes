@@ -31,7 +31,8 @@ class FollowChecks {
         Process host=null; NotesApp owner=null;
         try {
             host=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"host \""+signal+"\"") { UseShellExecute=false });
-            host.WaitForInputIdle(10000); Pump(300); host.Refresh();
+            var ready=Stopwatch.StartNew();
+            do { Pump(100); host.Refresh(); } while(!host.HasExited && host.MainWindowHandle==IntPtr.Zero && ready.ElapsedMilliseconds<10000);
             Check(host.MainWindowHandle!=IntPtr.Zero,"Target window missing");
             owner=new NotesApp();
             var note=owner.Windows[0]; note.Expand(); note.Activate(); Pump(100);

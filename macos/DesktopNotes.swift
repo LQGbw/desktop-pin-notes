@@ -942,6 +942,7 @@ final class WindowFollower {
     var offset=NSPoint.zero
     var suspended=false
     var hiddenByTarget=false
+    var readFailures=0
     var deadline=Date().addingTimeInterval(10)
     init(note:NoteWindow,appMode:Bool) { self.note=note; self.appMode=appMode }
     func start() { timer=Timer.scheduledTimer(withTimeInterval:0.12,repeats:true) { [weak self] _ in self?.tick() } }
@@ -979,7 +980,7 @@ final class WindowFollower {
         if app==nil {
             guard Date()<deadline else { note.unbindWindow(); note.footer.stringValue=L("未选择目标，请重试"); return }
             guard let front=NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-                  front.activationPolicy == .regular, let window=Self.focused(front), let rect=Self.rect(window) else { return }
+                  front.activationPolicy == .regular, let window=Self.focused(front), Self.rect(window) != nil else { return }
             app=front; target=window
             offset=NSPoint(x:-12,y:-12)
             note.footer.stringValue=L("跟随：")+(front.localizedName ?? "App")
@@ -997,9 +998,11 @@ final class WindowFollower {
             // A closed window is no longer an element. Temporary AX failures merely hide.
             var value:CFTypeRef?
             let error=AXUIElementCopyAttributeValue(target,kAXRoleAttribute as CFString,&value)
-            if error == .invalidUIElement && !appMode { note.unbindWindow(); return }
+            readFailures += 1
+            if !appMode && (error == .invalidUIElement || readFailures>=20) { note.unbindWindow(); return }
             note.orderOut(nil); hiddenByTarget=true; return
         }
+        readFailures=0
         if !note.manualDragging {
             note.edgeApplying=true
             let origin=NSPoint(x:rect.maxX+offset.x-note.frame.width,y:rect.maxY+offset.y-note.frame.height)
