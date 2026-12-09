@@ -61,22 +61,34 @@ class InteractionChecks {
    int cardCount=0; ChoiceButton rain=null;
    foreach(Control control in panel.Controls) { var choice=control as ChoiceButton; if(choice!=null && choice.StyleKey!=null) { cardCount++; Check(choice.StyleKey!="bubble" && choice.StyleKey!="engraving","Removed style is still selectable"); if(choice.StyleKey=="rain") rain=choice; } }
    Check(cardCount==3 && rain!=null,"Expected three material cards"); appearance.Show(note,new Point(30,30)); Application.DoEvents(); rain.PerformClick(); Check(note.Data.Style=="rain","Style card did not apply"); using(var preview=new Bitmap(panel.Width,panel.Height)) { panel.DrawToBitmap(preview,panel.ClientRectangle); preview.Save("dist/Sticky-UI-v5-appearance.png"); } appearance.Close(); var actions=(ContextMenuStrip)Field(note,"menu"); actions.Show(note,new Point(20,20)); Application.DoEvents(); using(var preview=new Bitmap(actions.Width,actions.Height)) { actions.DrawToBitmap(preview,actions.ClientRectangle); preview.Save("dist/Sticky-UI-v5-menu.png"); } foreach(ToolStripItem item in actions.Items) Check(item.Text!="恢复正方形尺寸","Removed reset-size action remains"); actions.Close();
-   var colorInput=(TextBox)Field(panel,"hex"); var colorApply=(Button)Field(panel,"apply"); var colorHint=(Label)Field(panel,"feedback");
-   foreach(string style in new[]{"rain","classic","pixel","rain"}) {
+   var choose=(Button)Field(panel,"customColorButton");
+   foreach(string style in new[]{"rain","classic","pixel"}) {
     appearance.Close(); note.Data.Style=style; note.RefreshStyle(); ((AppearancePanel)panel).RefreshChoices();
-    appearance.Show(note,new Point(30,30)); Application.DoEvents();
-    bool custom=style!="classic";
-    Check(colorInput.Visible==custom && colorApply.Visible==custom && colorHint.Visible==!custom,"Color controls overlap after reopening "+style);
-    Check(colorInput.Right<colorApply.Left,"Color input overlaps apply button");
-    if(custom) {
-     colorInput.Text="#8766C2"; colorApply.PerformClick();
-     Check(!colorHint.Visible,"Hint became visible after applying color");
-     Check((style=="pixel"?note.DotInk:note.FrostInk).ToArgb()==ColorTranslator.FromHtml("#8766C2").ToArgb(),"Custom color failed");
+    appearance.Show(note,new Point(30,30)); Application.DoEvents(); Check(choose.Visible,"Picker entry missing "+style); appearance.Close();
+    Color original=note.SelectedColor;
+    using(var picker=new ColorPickerDialog(original)) {
+     picker.Show(note); Application.DoEvents();
+     var plane=(ColorField)Field(picker,"field"); var hue=(ColorField)Field(picker,"hue");
+     typeof(ColorField).GetMethod("OnMouseDown",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hue,new object[]{new MouseEventArgs(MouseButtons.Left,1,0,2,0)});
+     typeof(ColorField).GetMethod("OnMouseUp",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(hue,new object[]{new MouseEventArgs(MouseButtons.Left,1,0,2,0)});
+     typeof(ColorField).GetMethod("OnMouseDown",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(plane,new object[]{new MouseEventArgs(MouseButtons.Left,1,plane.Width-1,0,0)});
+     typeof(ColorField).GetMethod("OnMouseUp",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(plane,new object[]{new MouseEventArgs(MouseButtons.Left,1,plane.Width-1,0,0)});
+     Check(picker.SelectedColor.ToArgb()==Color.Red.ToArgb(),"Visual color picking failed");
+     var input=(TextBox)Field(picker,"hex"); input.Text="#8766C2";
+     Check(picker.SelectedColor.ToArgb()==Color.FromArgb(135,102,194).ToArgb(),"HEX to RGB round trip failed");
+     Check(note.SelectedColor.ToArgb()==original.ToArgb(),"Unconfirmed color changed note");
+     input.Text="bad";
+     foreach(Control c in picker.Controls) if(c is Button && c.Text=="应用颜色") ((Button)c).PerformClick();
+     Check(picker.Visible,"Invalid HEX accepted");
+     input.Text="#8766C2";
+     using(var preview=new Bitmap(picker.Width,picker.Height)) { picker.DrawToBitmap(preview,picker.ClientRectangle); preview.Save("dist/Sticky-color-picker.png"); }
+     picker.DialogResult=DialogResult.Cancel; picker.Close();
     }
-    if(style=="rain") using(var preview=new Bitmap(panel.Width,panel.Height)) { panel.DrawToBitmap(preview,panel.ClientRectangle); preview.Save("dist/Sticky-UI-v6-appearance.png"); }
+    Check(note.SelectedColor.ToArgb()==original.ToArgb(),"Cancel changed color");
+    note.ApplyCustomColor(Color.FromArgb(135,102,194)); Check(note.SelectedColor.ToArgb()==Color.FromArgb(135,102,194).ToArgb(),"Picker result not applied "+style);
    }
-   appearance.Close();
-   Console.WriteLine("PASS: hidden-to-visible popup state; classic/pixel/watercolor transitions; no overlapping hint; custom color application");
+   Check(ColorField.FromHsv(0,1,1).ToArgb()==Color.Red.ToArgb() && ColorField.FromHsv(120,1,1).ToArgb()==Color.Lime.ToArgb(),"HSV primaries incorrect");
+   Console.WriteLine("PASS: visual picker entry in all styles; HEX/RGB equivalence; invalid input rejected; cancel preserves original; custom colors apply");
    using(var old=new NoteWindow(owner,new NoteData { Style="bubble",Text="Keep this",Width=510,Height=350 })) Check(old.Data.Style=="classic" && old.Data.Text=="Keep this" && old.Width==510 && old.Height==350,"Legacy style migration changed content or size");
    using(var old=new NoteWindow(owner,new NoteData { Style="engraving",Text="Keep this too",Width=510,Height=350 })) Check(old.Data.Style=="classic" && old.Data.Text=="Keep this too","Sketch migration failed");
    var lines=new System.Text.StringBuilder(); for(int i=0;i<100;i++) lines.AppendLine("Line "+i+" 日本語 한국어 Español");

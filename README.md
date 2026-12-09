@@ -1,6 +1,6 @@
-# Sticky — Windows / macOS 桌面便签 · Desktop Sticky Notes
+# Sticky 桌面便签 · Desktop Sticky Notes for Windows & macOS
 
-轻量桌面文字便签工具：**窗口置顶、屏幕边缘吸附、悬浮球、Markdown 排版、多种样式和本地自动保存**。无需账号，适合待办、会议记录、学习笔记和随手记灵感。
+**Sticky 是适用于 Windows 和 macOS 的桌面便签与桌面备忘录工具。** 将待办事项、会议记录和学习笔记置顶显示，支持悬浮便签、屏幕贴边收起、Markdown 排版和本地自动保存，无需注册账号。
 
 Sticky is a native desktop sticky notes app for **Windows and macOS**, with always-on-top notes, screen-edge docking, floating bubbles, Markdown formatting and local autosave. No account or cloud service required.
 
@@ -8,18 +8,29 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 
 ## 下载
 
-Windows 最新 UI 预览版为 **0.5.0.7（2026-12-09）**，Mac 保持 **0.5.0**。Windows 更新内容与验证限制见 [UI 预览版说明](UI-PREVIEW.md)。
+Windows 最新 UI 预览版为 **0.5.0.8（2026-12-09）**，Mac 保持 **0.5.0**。Windows 更新内容与验证限制见 [UI 预览版说明](UI-PREVIEW.md)。
 
 | 系统 | 最新更新包 | 要求 |
 | --- | --- | --- |
 | macOS | [Sticky Mac 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
-| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0.7-Windows-preview.zip) | Windows 10/11，.NET Framework 4.x |
+| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0.8-Windows-preview.zip) | Windows 10/11，.NET Framework 4.x |
 
 项目平台需要登录；以上 GitHub 直链无需项目平台账号。
 
 完整解压后打开 `Sticky.app` 或 `Sticky.exe`。Mac 包为临时签名、未公证预览版；Windows 包未签名。GitHub [历史 Releases](https://github.com/LQGbw/desktop-pin-notes/releases) 可能落后于上面的项目页更新包，请核对版本。
 
 **窗口/App 跟随仍为实验功能。Mac 权限失效问题尚未彻底解决，授权后的跨 App 跟随未完成实机验证。普通便签和屏幕贴边不需要辅助功能权限。**
+
+## 适合哪些场景？
+
+| 场景 | Sticky 的用法 |
+| --- | --- |
+| 工作待办 / Desktop to-do notes | 将今天要做的事放在桌面，置顶显示，随时查看 |
+| 会议记录 / Quick notes | 随手记录关键信息，自动保存到本机 |
+| 学习笔记 / Study notes | 阅读资料时保留一张置顶便签，使用 Markdown 标题整理内容 |
+| 桌面备忘录 / Floating sticky notes | 暂时不用时缩成悬浮图标，或贴到屏幕边缘收起 |
+
+支持本地记录，不提供定时通知、云同步或 AI 生成功能。
 
 ## 功能一览
 
@@ -30,7 +41,7 @@ Windows 最新 UI 预览版为 **0.5.0.7（2026-12-09）**，Mac 保持 **0.5.0*
 | 吸附动效 | 贴边轻回弹；展开平滑滑出、不回弹；收起滑入边缘，遵循系统减少动画设置 |
 | 悬浮球 / Floating bubble | Mac 和 Windows 均支持，单击展开，可拖动 |
 | 便签样式 | Windows：经典纸条、点阵、水彩；Mac：经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张独立保存 |
-| Windows 外观面板 | 样式卡片、颜色色块、自定义颜色和 30%–100% 不透明度；界面按系统 DPI 绘制 |
+| Windows 外观面板 | 样式卡片、颜色色块、可视化选色器和 30%–100% 不透明度；界面按系统 DPI 绘制 |
 | Windows 自由缩放 | 新建默认 420×420 逻辑像素，四边四角可调整大小并保存 |
 | Markdown | `#` 至 `######` 标题、`**粗体**`、`*斜体*`、行内代码；保留原始标记 |
 | 语言 | 简体中文 / English，切换后重新打开生效 |
@@ -80,6 +91,14 @@ Windows 最新 UI 预览版为 **0.5.0.7（2026-12-09）**，Mac 保持 **0.5.0*
 
 右键 →「吸附与跟随」→ **跟随这个窗口… / 跟随应用的当前窗口…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
 
+## Windows 自定义颜色怎么选？
+
+点击顶部 **外观 → 自定义颜色**，直接拖动色板选择深浅和饱和度，用下方彩色色条切换色相，再点击 **应用颜色**。经典纸条、点阵和水彩均支持；不需要知道颜色代码。
+
+需要精确匹配颜色时，可选填 `#RRGGBB` 格式的 **HEX 十六进制颜色码**。例如 `#8766C2` 对应 `RGB(135, 102, 194)`。输入框不接受 `135,102,194` 或 `rgb(...)`，RGB 数值仅作为参考显示。
+
+不透明度由外观面板单独控制，100% 为完全不透明，最低 30%。选择颜色后点“取消”不会修改便签。
+
 ## 数据与备份
 
 - Mac：`~/Library/Application Support/DesktopPinNotes/notes.json`
@@ -100,7 +119,7 @@ Mac 本地编译与 `bash tests/check-macos-edge.sh` 回归检查通过，覆盖
 
 Windows 本地已通过编译、交互与绘制回归（`tests/InteractionChecks.cs`、`tests/RenderingChecks.cs`）。原生跨进程跟随测试在本次环境未通过，不能视为已完成实机验证。自动构建仍执行启动、旧数据保留和窗口跟随检查。多屏、高 DPI、中文输入法与特殊全屏应用仍需设备验证。普通置顶不保证覆盖系统安全界面或独占全屏。
 
-## Feedback / 搜索关键词
+## 反馈 / Feedback
 
 反馈请附系统版本、Sticky 版本、复现步骤；不要上传包含私人便签内容的数据文件。
 

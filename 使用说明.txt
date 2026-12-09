@@ -1,4 +1,4 @@
-Sticky Windows 0.5.0.7 UI 预览版
+Sticky Windows 0.5.0.8 UI 预览版
 
 从托盘退出旧程序，再解压覆盖同一程序目录，保持 Assets 与 Sticky.exe 同级。
 顶部：新建、外观、置顶、悬浮图标、隐藏。× 只隐藏，不删除内容。
@@ -10,3 +10,5 @@ Sticky Windows 0.5.0.7 UI 预览版
 全局显示全部：Ctrl+Shift+S；新建：Ctrl+N。其他快捷键见右键帮助。
 备份位置：%LOCALAPPDATA%\DesktopNotes。
 详细功能与验证限制见 README.md、UI-PREVIEW.md。
+
+自定义颜色：外观 → 自定义颜色，拖动色板和色相条，点击应用颜色。HEX 可选填写 #RRGGBB；RGB 为参考显示。

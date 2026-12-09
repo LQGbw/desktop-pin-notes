@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 
 [assembly: System.Reflection.AssemblyVersion("0.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.5.0.7")]
+[assembly: System.Reflection.AssemblyFileVersion("0.5.0.8")]
 
 static class Loc {
     static readonly string path=Path.Combine(Environment.GetEnvironmentVariable("STICKY_DATA_DIRECTORY") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopNotes"),"language.txt");
@@ -19,6 +19,10 @@ static class Loc {
     static readonly Dictionary<string,string> english=new Dictionary<string,string> {
         {"绑定窗口…", "Attach to a window…"},
         {"应用颜色", "Apply color"},
+        {"拖动色板选色，下方色条切换色相", "Drag to choose a color; use the hue bar below"},
+        {"颜色饱和度与明暗", "Color saturation and brightness"},
+        {"色相", "Hue"},
+        {"HEX（可选）", "HEX (optional)"},
         {"点击样式与颜色，即时应用", "Select a style or color to apply instantly"},
         {"完成", "Done"},
         {"吸附与跟随", "Docking and following"},
@@ -159,6 +163,7 @@ public class NoteData {
     public int X = 100, Y = 100, Width = 320, Height = 300;
     public bool Pinned = true, Locked = false;
     public int ColorIndex = 0;
+    public int CustomColorArgb = 0;
     public int FrostColorArgb = 0;
     public int DotColorArgb = 0;
     public float FontSize = 12;
@@ -287,12 +292,84 @@ sealed class OpacitySlider : Control {
         if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-1,-1));
     }
 }
+sealed class ColorField : Control {
+    internal bool HueOnly;
+    internal double Hue, Saturation, Brightness=1;
+    internal event EventHandler Changed;
+    internal ColorField() { SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true); TabStop=true; Cursor=Cursors.Cross; }
+    internal static Color FromHsv(double hue,double saturation,double brightness) {
+        double h=((hue%360)+360)%360/60, c=brightness*saturation, x=c*(1-Math.Abs(h%2-1)),m=brightness-c;
+        double r=0,g=0,b=0;
+        if(h<1) { r=c;g=x; } else if(h<2) { r=x;g=c; } else if(h<3) { g=c;b=x; } else if(h<4) { g=x;b=c; } else if(h<5) { r=x;b=c; } else { r=c;b=x; }
+        return Color.FromArgb((int)Math.Round((r+m)*255),(int)Math.Round((g+m)*255),(int)Math.Round((b+m)*255));
+    }
+    internal Color SelectedColor { get { return FromHsv(Hue,Saturation,Brightness); } }
+    internal void SetColor(Color c) { Hue=c.GetHue(); double max=Math.Max(c.R,Math.Max(c.G,c.B)),min=Math.Min(c.R,Math.Min(c.G,c.B)); Brightness=max/255; Saturation=max==0?0:(max-min)/max; Invalidate(); }
+    void ChangeAt(Point p) {
+        double x=Math.Max(0,Math.Min(1,p.X/(double)Math.Max(1,Width-1)));
+        if(HueOnly) Hue=x*359; else { Saturation=x; Brightness=1-Math.Max(0,Math.Min(1,p.Y/(double)Math.Max(1,Height-1))); }
+        Invalidate(); if(Changed!=null) Changed(this,EventArgs.Empty);
+    }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if(e.Button==MouseButtons.Left) { Focus(); Capture=true; ChangeAt(e.Location); } }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if(Capture && e.Button==MouseButtons.Left) ChangeAt(e.Location); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if(e.Button==MouseButtons.Left) Capture=false; }
+    protected override bool IsInputKey(Keys key) { return key==Keys.Left || key==Keys.Right || key==Keys.Up || key==Keys.Down || base.IsInputKey(key); }
+    protected override void OnKeyDown(KeyEventArgs e) {
+        base.OnKeyDown(e); if(e.KeyCode!=Keys.Left && e.KeyCode!=Keys.Right && e.KeyCode!=Keys.Up && e.KeyCode!=Keys.Down) return;
+        if(HueOnly) Hue=(Hue+(e.KeyCode==Keys.Left || e.KeyCode==Keys.Down?-3:3)+360)%360;
+        else { if(e.KeyCode==Keys.Left || e.KeyCode==Keys.Right) Saturation=Math.Max(0,Math.Min(1,Saturation+(e.KeyCode==Keys.Left?-.02:.02))); else Brightness=Math.Max(0,Math.Min(1,Brightness+(e.KeyCode==Keys.Down?-.02:.02))); }
+        Invalidate(); if(Changed!=null) Changed(this,EventArgs.Empty); e.Handled=true;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;
+        if(HueOnly) {
+            for(int x=0;x<Width;x++) using(var pen=new Pen(FromHsv(x*359.0/Math.Max(1,Width-1),1,1))) g.DrawLine(pen,x,0,x,Height);
+            int position=(int)(Hue/359*(Width-1)); using(var pen=new Pen(Color.White,3)) g.DrawRectangle(pen,Math.Max(1,position-3),1,6,Height-3);
+        } else {
+            using(var gradient=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,Color.White,FromHsv(Hue,1,1),0F)) g.FillRectangle(gradient,ClientRectangle);
+            using(var shade=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,Color.Transparent,Color.Black,90F)) g.FillRectangle(shade,ClientRectangle);
+            int x=(int)(Saturation*(Width-1)),y=(int)((1-Brightness)*(Height-1)),r=UiMetrics.Px(5); g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var pen=new Pen(Color.Black,3)) g.DrawEllipse(pen,x-r,y-r,r*2,r*2); using(var pen=new Pen(Color.White,2)) g.DrawEllipse(pen,x-r,y-r,r*2,r*2);
+        }
+        if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-1,-1));
+    }
+}
+sealed class ColorPickerDialog : Form {
+    readonly ColorField field,hue;
+    readonly Panel swatch;
+    readonly TextBox hex;
+    readonly Label rgb;
+    bool updating;
+    internal Color SelectedColor { get { return field.SelectedColor; } }
+    internal ColorPickerDialog(Color initial) {
+        AutoScaleMode=AutoScaleMode.None; ClientSize=new Size(UiMetrics.Px(296),UiMetrics.Px(352)); BackColor=Color.FromArgb(252,252,253); Font=new Font("Microsoft YaHei UI",9F);
+        Text=Loc.T("自定义颜色"); FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; StartPosition=FormStartPosition.CenterParent;
+        using(var path=NoteIconButton.Rounded(new RectangleF(0,0,Width,Height),UiMetrics.Px(12))) Region=new Region(path);
+        Controls.Add(new Label { Text=Loc.T("自定义颜色"),Bounds=Box(16,12,264,24) });
+        Controls.Add(new Label { Text=Loc.T("拖动色板选色，下方色条切换色相"),Bounds=Box(16,38,264,22),ForeColor=Color.DimGray });
+        field=new ColorField { Bounds=Box(16,66,264,144),AccessibleName=Loc.T("颜色饱和度与明暗") }; field.SetColor(initial);
+        hue=new ColorField { Bounds=Box(16,220,264,16),HueOnly=true,Hue=field.Hue,AccessibleName=Loc.T("色相") };
+        swatch=new Panel { Bounds=Box(16,248,36,40) };
+        hex=new TextBox { Bounds=Box(66,248,102,24),MaxLength=7,AccessibleName="HEX" };
+        rgb=new Label { Bounds=Box(66,274,214,22),ForeColor=Color.DimGray };
+        Controls.Add(new Label { Text=Loc.T("HEX（可选）"),Bounds=Box(178,250,102,24),ForeColor=Color.DimGray });
+        var cancel=new Button { Text=Loc.T("取消"),Bounds=Box(88,308,88,28),DialogResult=DialogResult.Cancel,FlatStyle=FlatStyle.Flat };
+        var ok=new Button { Text=Loc.T("应用颜色"),Bounds=Box(188,308,92,28),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(42,93,75),ForeColor=Color.White };
+        Controls.AddRange(new Control[]{field,hue,swatch,hex,rgb,cancel,ok}); AcceptButton=ok; CancelButton=cancel;
+        hue.Changed+=delegate { field.Hue=hue.Hue; field.Invalidate(); RefreshPreview(); };
+        field.Changed+=delegate { RefreshPreview(); };
+        hex.TextChanged+=delegate { if(updating) return; if(Regex.IsMatch(hex.Text,"^#[0-9a-fA-F]{6}$")) { field.SetColor(ColorTranslator.FromHtml(hex.Text)); hue.Hue=field.Hue; hue.Invalidate(); swatch.BackColor=field.SelectedColor; hex.BackColor=Color.White; UpdateRgb(); } else hex.BackColor=Color.MistyRose; };
+        ok.Click+=delegate { if(!Regex.IsMatch(hex.Text,"^#[0-9a-fA-F]{6}$")) { hex.Focus(); return; } DialogResult=DialogResult.OK; Close(); };
+        RefreshPreview();
+    }
+    static Rectangle Box(int x,int y,int w,int h) { return new Rectangle(UiMetrics.Px(x),UiMetrics.Px(y),UiMetrics.Px(w),UiMetrics.Px(h)); }
+    void UpdateRgb() { Color c=SelectedColor; rgb.Text="RGB  "+c.R+", "+c.G+", "+c.B; }
+    void RefreshPreview() { updating=true; Color c=SelectedColor; hex.Text=String.Format("#{0:X2}{1:X2}{2:X2}",c.R,c.G,c.B); hex.BackColor=Color.White; swatch.BackColor=c; UpdateRgb(); updating=false; }
+}
 sealed class AppearancePanel : UserControl {
     readonly NoteWindow note;
     readonly List<ChoiceButton> styles=new List<ChoiceButton>(),colors=new List<ChoiceButton>();
-    readonly TextBox hex;
-    readonly Button apply;
-    readonly Label feedback;
+    readonly Button customColorButton;
     readonly OpacitySlider opacitySlider;
     readonly Label opacityLabel;
     readonly ToolTip tips=new ToolTip();
@@ -307,18 +384,12 @@ sealed class AppearancePanel : UserControl {
         LabelAt(Loc.T("便签颜色"),12,96,240,18,false);
         for(int i=0;i<6;i++) {
             int index=i; var b=new ChoiceButton { Bounds=Rect(12+i*41,120,32,24) };
-            b.Click+=delegate { if(note.Data.Style=="pixel") note.Data.DotColorArgb=NotesApp.DotColors[index].ToArgb(); else if(note.IsMaterial) note.Data.FrostColorArgb=NotesApp.FrostColors[index].ToArgb(); else note.Data.ColorIndex=index; Changed(); };
+            b.Click+=delegate { if(note.Data.Style=="pixel") note.Data.DotColorArgb=NotesApp.DotColors[index].ToArgb(); else if(note.IsMaterial) note.Data.FrostColorArgb=NotesApp.FrostColors[index].ToArgb(); else { note.Data.ColorIndex=index; note.Data.CustomColorArgb=0; } Changed(); };
             colors.Add(b); Controls.Add(b);
         }
-        hex=new TextBox { Bounds=Rect(12,154,130,24),MaxLength=7,AccessibleName=Loc.T("自定义颜色"),BorderStyle=BorderStyle.FixedSingle };
-        apply=new Button { Bounds=Rect(150,152,102,26),Text=Loc.T("应用颜色"),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(234,242,238),Cursor=Cursors.Hand }; apply.FlatAppearance.BorderColor=Color.FromArgb(210,224,216);
-        feedback=LabelAt("",12,150,240,28,false); Controls.Add(hex); Controls.Add(apply); hex.BringToFront(); apply.BringToFront();
-        apply.Click+=delegate {
-            if(!Regex.IsMatch(hex.Text,"^#[0-9a-fA-F]{6}$")) { hex.BackColor=Color.MistyRose; tips.Show("#RRGGBB",hex,0,-20,2000); return; }
-            Color chosen=ColorTranslator.FromHtml(hex.Text);
-            if(note.Data.Style=="pixel") note.Data.DotColorArgb=chosen.ToArgb(); else if(note.IsMaterial) note.Data.FrostColorArgb=chosen.ToArgb();
-            Changed();
-        };
+        customColorButton=new Button { Bounds=Rect(12,152,240,26),Text=Loc.T("自定义颜色…"),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(234,242,238),Cursor=Cursors.Hand,AccessibleName=Loc.T("自定义颜色") };
+        customColorButton.FlatAppearance.BorderColor=Color.FromArgb(210,224,216); Controls.Add(customColorButton);
+        customColorButton.Click+=delegate { note.OpenColorPicker(); RefreshChoices(); };
         opacityLabel=LabelAt("",12,186,240,18,false);
         opacitySlider=new OpacitySlider { Bounds=Rect(12,208,240,24),AccessibleName=Loc.T("不透明度") };
         Controls.Add(opacitySlider);
@@ -337,11 +408,6 @@ sealed class AppearancePanel : UserControl {
         Color[] palette=note.Data.Style=="pixel"?NotesApp.DotColors:note.IsMaterial?NotesApp.FrostColors:NotesApp.Colors;
         Color selected=note.Data.Style=="pixel"?note.DotInk:note.IsMaterial?note.FrostInk:note.NoteColor;
         for(int i=0;i<colors.Count;i++) { var b=colors[i]; b.Visible=i<palette.Length; if(b.Visible) { Color swatch=palette[i]; b.Swatch=swatch; b.Chosen=swatch.ToArgb()==selected.ToArgb(); b.AccessibleName=ColorTranslator.ToHtml(swatch); tips.SetToolTip(b,b.AccessibleName); b.Invalidate(); } }
-        // Control.Visible includes parent visibility. During dropdown Opening the
-        // parent is still hidden, so use the style state instead of hex.Visible.
-        bool customColor=note.IsMaterial || note.Data.Style=="pixel";
-        hex.Visible=apply.Visible=customColor; feedback.Visible=!customColor;
-        feedback.Text=Loc.T("点击样式与颜色，即时应用"); hex.Text=ColorTranslator.ToHtml(Color.FromArgb(selected.R,selected.G,selected.B)); hex.BackColor=Color.White;
     }
     protected override void Dispose(bool disposing) { if(disposing) tips.Dispose(); base.Dispose(disposing); }
 }
@@ -583,7 +649,7 @@ class NoteWindow : Form {
         if(Data.Style=="pixel") return Color.FromArgb(14,17,28);
         if(Data.Style=="frost") return Color.FromArgb(245,244,241);
         if(IsMaterial) return NoteMaterial.SurfaceColor(Data.Style,FrostInk);
-        return NotesApp.Colors[Math.Max(0,Math.Min(3,Data.ColorIndex))];
+        return Data.CustomColorArgb==0 ? NotesApp.Colors[Math.Max(0,Math.Min(3,Data.ColorIndex))] : Color.FromArgb(Data.CustomColorArgb);
     } }
     internal Color DotInk { get { return Data.DotColorArgb == 0 ? NotesApp.DotColors[0] : Color.FromArgb(Data.DotColorArgb); } }
     internal Color FrostInk { get { return Data.FrostColorArgb == 0 ? NotesApp.FrostColors[Data.Style=="engraving"?5:Data.Style=="rain"?1:Data.Style=="bubble"?4:0] : Color.FromArgb(Data.FrostColorArgb); } }
@@ -771,6 +837,15 @@ class NoteWindow : Form {
         Rectangle area = Screen.FromRectangle(Bounds).WorkingArea;
         Size = new Size(Math.Min(Width,area.Width), Math.Min(Height,area.Height));
         Location = new Point(Math.Max(area.Left, Math.Min(Left,area.Right-Width)), Math.Max(area.Top, Math.Min(Top,area.Bottom-Height)));
+    }
+    internal Color SelectedColor { get { return Data.Style=="pixel"?DotInk:IsMaterial?FrostInk:NoteColor; } }
+    internal void ApplyCustomColor(Color color) {
+        if(Data.Style=="pixel") Data.DotColorArgb=color.ToArgb(); else if(IsMaterial) Data.FrostColorArgb=color.ToArgb(); else Data.CustomColorArgb=color.ToArgb();
+        RefreshStyle(); app.Changed();
+    }
+    internal void OpenColorPicker() {
+        appearanceMenu.Close();
+        using(var picker=new ColorPickerDialog(SelectedColor)) { if(picker.ShowDialog(this)==DialogResult.OK) ApplyCustomColor(picker.SelectedColor); }
     }
     internal void RefreshStyle() {
         ApplyOpacity();
