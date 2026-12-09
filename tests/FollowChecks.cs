@@ -8,7 +8,7 @@ using System.Windows.Forms;
 class FollowChecks {
     static void Check(bool value,string message) { if(!value) throw new Exception(message); }
     static void Pump(int milliseconds) { var clock=Stopwatch.StartNew(); while(clock.ElapsedMilliseconds<milliseconds) { Application.DoEvents(); Thread.Sleep(10); } }
-    [STAThread] static void Main(string[] args) {
+    [STAThread] static void Main(string[] args) { try { Run(args); } catch(Exception e) { Console.WriteLine(e.GetType().Name+": "+e.Message); Environment.ExitCode=1; } } static void Run(string[] args) {
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();
         if(args.Length>0 && args[0]=="host") {
@@ -34,13 +34,13 @@ class FollowChecks {
             var ready=Stopwatch.StartNew();
             do { Pump(100); host.Refresh(); } while(!host.HasExited && host.MainWindowHandle==IntPtr.Zero && ready.ElapsedMilliseconds<10000);
             Check(host.MainWindowHandle!=IntPtr.Zero,"Target window missing");
-            owner=new NotesApp();
+            owner=new NotesApp(false);
             var note=owner.Windows[0]; note.Expand(); note.Activate(); Pump(100);
             var follow=new WindowFollower(note,false); note.follower=follow;
             Check(follow.Attach(host.MainWindowHandle),"Attach failed");
             follow.PollForTest(); Point initial=note.Location; Size size=note.Size;
             File.WriteAllText(signal,"move"); Pump(300); follow.PollForTest();
-            Check(note.Left==initial.X+100 && note.Top==initial.Y+80,"Did not follow target delta");
+            Check(note.Left==initial.X+100 && note.Top==initial.Y+80,"Did not follow target delta: initial="+initial+", now="+note.Location+", hidden="+note.FollowingHidden);
             Check(note.Size==size,"Follow resized the note");
             note.Location=new Point(note.Left+25,note.Top+35); follow.UpdateOffset();
             Point adjusted=note.Location; follow.PollForTest(); Check(note.Location==adjusted,"Manual offset was lost");

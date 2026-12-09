@@ -1,3 +1,11 @@
+# 最新 Windows UI 预览版
+
+- [Windows 0.5.0.7 下载](Sticky-0.5.0.7-Windows-preview.zip)
+- [SHA-256 校验](SHA256SUMS-Windows-0.5.0.7.txt)
+- [变更与验证范围](../UI-PREVIEW.md)
+
+2026-12-09 更新。退出托盘中的旧程序，再完整解压到固定目录覆盖；保留 Assets。数据仍在 `%LOCALAPPDATA%\DesktopNotes`。窗口跟随仍需实机验证。
+
 # Sticky 0.5.0 下载
 
 - [Mac Apple 芯片](Sticky-0.5.0-Mac-arm64.zip)

@@ -1,17 +1,19 @@
 # Sticky — Windows / macOS 桌面便签 · Desktop Sticky Notes
 
-轻量桌面文字便签工具：**窗口置顶、屏幕边缘吸附、悬浮球、Markdown 排版、五种材质和本地自动保存**。无需账号，适合待办、会议记录、学习笔记和随手记灵感。
+轻量桌面文字便签工具：**窗口置顶、屏幕边缘吸附、悬浮球、Markdown 排版、多种样式和本地自动保存**。无需账号，适合待办、会议记录、学习笔记和随手记灵感。
 
 Sticky is a native desktop sticky notes app for **Windows and macOS**, with always-on-top notes, screen-edge docking, floating bubbles, Markdown formatting and local autosave. No account or cloud service required.
 
 [项目介绍与下载](https://124.220.171.198/hub/desktop-notes/) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/LQGbw/desktop-pin-notes/issues)
 
-## 下载 0.5.0
+## 下载
+
+Windows 最新 UI 预览版为 **0.5.0.7（2026-12-09）**，Mac 保持 **0.5.0**。Windows 更新内容与验证限制见 [UI 预览版说明](UI-PREVIEW.md)。
 
 | 系统 | 最新更新包 | 要求 |
 | --- | --- | --- |
 | macOS | [Sticky Mac 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
-| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Windows.zip) | Windows 10/11，.NET Framework 4.x |
+| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0.7-Windows-preview.zip) | Windows 10/11，.NET Framework 4.x |
 
 项目平台需要登录；以上 GitHub 直链无需项目平台账号。
 
@@ -24,10 +26,12 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 | 功能 | 说明 |
 | --- | --- |
 | 桌面文字便签 / Always on top | 多张便签、置顶大头针、锁定位置和大小、隐藏与恢复 |
-| 屏幕边缘吸附 / Edge docking | 顶部、左侧、右侧贴边，移开约 0.65 秒后收起，悬停展开 |
+| 屏幕边缘吸附 / Edge docking | Windows 支持四边，Mac 支持顶部/左右；移开约 0.65 秒后收起，悬停展开 |
 | 吸附动效 | 贴边轻回弹；展开平滑滑出、不回弹；收起滑入边缘，遵循系统减少动画设置 |
 | 悬浮球 / Floating bubble | Mac 和 Windows 均支持，单击展开，可拖动 |
-| 五种便签样式 | 经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张便签独立保存颜色和样式 |
+| 便签样式 | Windows：经典纸条、点阵、水彩；Mac：经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张独立保存 |
+| Windows 外观面板 | 样式卡片、颜色色块、自定义颜色和 30%–100% 不透明度；界面按系统 DPI 绘制 |
+| Windows 自由缩放 | 新建默认 420×420 逻辑像素，四边四角可调整大小并保存 |
 | Markdown | `#` 至 `######` 标题、`**粗体**`、`*斜体*`、行内代码；保留原始标记 |
 | 语言 | 简体中文 / English，切换后重新打开生效 |
 | 本地自动保存 | 无需登录，不提供云同步；内容以明文保存在本机 |
@@ -38,9 +42,9 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 ## 快速开始
 
 1. 点击 **＋** 新建，点击**大头针**置顶。拖动顶部空白区域移动便签。
-2. 拖到屏幕顶部或左右边缘后松手，或右键 →「便签操作」→「吸附到顶部 / 左侧 / 右侧」。鼠标移开后收起，移到小把手上展开。
+2. 拖到屏幕边缘松手即可贴边。Windows 右键 →「吸附与跟随」可分别开关屏幕边缘和窗口边缘自动吸附；Mac 使用右键的贴边选项。移开后收起，悬停小把手展开。
 3. 外观按钮调整样式、颜色和透明度；悬浮球按钮缩小便签。**× 只隐藏，不删除内容**。
-4. 右键 →「便签操作」可取消吸附、锁定、删除或选择语言。删除需要确认。
+4. 右键可取消吸附、锁定、删除或选择语言。Windows 不重复列出顶部已有按钮的操作；删除需要确认。
 
 ## 快捷键
 
@@ -74,7 +78,7 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 
 ### Windows
 
-右键 →「便签操作」→ **绑定窗口… / 跟随 App…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
+右键 →「吸附与跟随」→ **跟随这个窗口… / 跟随应用的当前窗口…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
 
 ## 数据与备份
 
@@ -94,7 +98,7 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 
 Mac 本地编译与 `bash tests/check-macos-edge.sh` 回归检查通过，覆盖贴边、动画取消、菜单保持展开、窗口尺寸、存档坐标和快捷键。**不等于实际跨 App 跟随已验证。**
 
-Windows 自动构建执行启动、旧数据保留和原生测试窗口跟随检查。多屏、高 DPI、中文输入法与特殊全屏应用仍需设备验证。普通置顶不保证覆盖系统安全界面或独占全屏。
+Windows 本地已通过编译、交互与绘制回归（`tests/InteractionChecks.cs`、`tests/RenderingChecks.cs`）。原生跨进程跟随测试在本次环境未通过，不能视为已完成实机验证。自动构建仍执行启动、旧数据保留和窗口跟随检查。多屏、高 DPI、中文输入法与特殊全屏应用仍需设备验证。普通置顶不保证覆盖系统安全界面或独占全屏。
 
 ## Feedback / 搜索关键词
 

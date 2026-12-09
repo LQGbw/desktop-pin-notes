@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 
 [assembly: System.Reflection.AssemblyVersion("0.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.5.0.7")]
 
 static class Loc {
     static readonly string path=Path.Combine(Environment.GetEnvironmentVariable("STICKY_DATA_DIRECTORY") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopNotes"),"language.txt");
@@ -18,6 +18,17 @@ static class Loc {
     static string Read() { try { return File.ReadAllText(path).Trim(); } catch { return "zh-Hans"; } }
     static readonly Dictionary<string,string> english=new Dictionary<string,string> {
         {"绑定窗口…", "Attach to a window…"},
+        {"应用颜色", "Apply color"},
+        {"点击样式与颜色，即时应用", "Select a style or color to apply instantly"},
+        {"完成", "Done"},
+        {"吸附与跟随", "Docking and following"},
+        {"拖到屏幕边缘时吸附", "Snap to screen edges when dragging"},
+        {"拖到窗口边缘时吸附", "Snap to window edges when dragging"},
+        {"吸附到底部", "Dock to bottom"},
+        {"跟随这个窗口…", "Follow this window…"},
+        {"跟随应用的当前窗口…", "Follow the app's active window…"},
+        {"仅跟随选中的窗口；切换到同一应用的其他窗口时隐藏。", "Follow only the selected window; hide when another window of that app is active."},
+        {"跟随所选进程的当前窗口；不支持浏览器单独标签页。", "Follow the selected process's active window, not individual browser tabs."},
         {"跟随 App…", "Follow an app…"},
         {"取消窗口跟随", "Detach from window"},
         {"需要辅助功能权限", "Accessibility permission needed"},
@@ -154,12 +165,17 @@ public class NoteData {
     public string Style = "classic";
     public string EdgeDock = null;
     public bool Collapsed = false;
+    public double Opacity = 1.0;
+    public bool AutoScreenDock = true, AutoWindowDock = true;
     public int BallX = int.MinValue, BallY = int.MinValue;
 }
 public class NoteStore { public List<NoteData> Notes = new List<NoteData>(); }
 
 static class Program {
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [STAThread] static void Main() {
+        // Must run before creating any windows: avoid Windows stretching a 96-DPI bitmap.
+        SetProcessDPIAware();
         bool first;
         using (Mutex mutex = new Mutex(true, "Local\\DesktopNotes.TextNotes.V1", out first)) {
             if (!first) { MessageBox.Show(Loc.T("便签已经运行，请在任务栏右下角的托盘里找到黄色便签图标。"), "Sticky"); return; }
@@ -169,6 +185,187 @@ static class Program {
             Application.Run(new NotesApp());
         }
     }
+}
+
+sealed class SoftMenuRenderer : ToolStripProfessionalRenderer {
+    internal SoftMenuRenderer() { RoundedEdges=false; }
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Color.FromArgb(252,252,253)); }
+    protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { using(var brush=new SolidBrush(Color.FromArgb(252,252,253))) e.Graphics.FillRectangle(brush,e.AffectedBounds); }
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) {
+        e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var path=NoteIconButton.Rounded(new RectangleF(.5F,.5F,e.ToolStrip.Width-1,e.ToolStrip.Height-1),UiMetrics.Px(10)))
+        using(var pen=new Pen(Color.FromArgb(221,225,230))) e.Graphics.DrawPath(pen,path);
+    }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) {
+        if(!e.Item.Selected || !e.Item.Enabled) return;
+        e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var path=NoteIconButton.Rounded(new RectangleF(3,1,e.Item.Width-6,e.Item.Height-2),UiMetrics.Px(6)))
+        using(var brush=new SolidBrush(Color.FromArgb(232,239,236))) e.Graphics.FillPath(brush,path);
+    }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
+        e.TextColor=!e.Item.Enabled?Color.Gray:e.Item.Text.StartsWith(Loc.T("删除"))?Color.FromArgb(181,64,64):Color.FromArgb(48,57,65);
+        base.OnRenderItemText(e);
+    }
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) {
+        using(var pen=new Pen(Color.FromArgb(233,235,238))) e.Graphics.DrawLine(pen,12,e.Item.Height/2,e.Item.Width-12,e.Item.Height/2);
+    }
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) {
+        var r=e.ImageRectangle; e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var p=new Pen(Color.FromArgb(44,102,83),2)) e.Graphics.DrawLines(p,new Point[]{new Point(r.Left+2,r.Top+r.Height/2),new Point(r.Left+r.Width/2-1,r.Bottom-3),new Point(r.Right-1,r.Top+3)});
+    }
+}
+static class MenuDesign {
+    internal static void Apply(ToolStripDropDown menu) {
+        menu.Renderer=new SoftMenuRenderer(); menu.BackColor=Color.FromArgb(252,252,253);
+        var dropdown=menu as ToolStripDropDownMenu;
+        if(dropdown!=null) { dropdown.ShowImageMargin=false; dropdown.ShowCheckMargin=menu.Items.Count==0 || !(menu.Items[0] is ToolStripControlHost); }
+        if(menu.Items.Count>0 && !(menu.Items[0] is ToolStripControlHost)) menu.Padding=new Padding(UiMetrics.Px(5));
+        Action shape=delegate { if(menu.Width>1 && menu.Height>1) using(var path=NoteIconButton.Rounded(new RectangleF(0,0,menu.Width,menu.Height),UiMetrics.Px(10))) { Region old=menu.Region; menu.Region=new Region(path); if(old!=null) old.Dispose(); } };
+        menu.SizeChanged+=delegate { shape(); }; shape();
+        foreach(ToolStripItem item in menu.Items) {
+            if(item is ToolStripSeparator || item is ToolStripControlHost) continue;
+            item.Padding=new Padding(UiMetrics.Px(10),UiMetrics.Px(7),UiMetrics.Px(10),UiMetrics.Px(7));
+            var entry=item as ToolStripMenuItem;
+            if(entry!=null && entry.HasDropDownItems) Apply(entry.DropDown);
+        }
+    }
+}
+sealed class ChoiceButton : Button {
+    internal string StyleKey;
+    internal Color Swatch;
+    internal bool Chosen;
+    bool hover;
+    internal ChoiceButton() { FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0; Cursor=Cursors.Hand; SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true); }
+    protected override void OnMouseEnter(EventArgs e) { hover=true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover=false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics; g.Clear(Parent.BackColor); g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var box=new RectangleF(1,1,Width-3,Height-3);
+        using(var path=NoteIconButton.Rounded(box,UiMetrics.Px(8))) {
+            using(var b=new SolidBrush(StyleKey==null?Swatch:Chosen?Color.FromArgb(235,243,239):hover?Color.FromArgb(242,245,247):Color.White)) g.FillPath(b,path);
+            using(var p=new Pen(Chosen?Color.FromArgb(48,111,87):Color.FromArgb(222,227,231),Chosen?2:1)) g.DrawPath(p,path);
+        }
+        if(StyleKey!=null) {
+            Rectangle sample=new Rectangle(UiMetrics.Px(8),UiMetrics.Px(6),Width-UiMetrics.Px(16),UiMetrics.Px(18));
+            if(StyleKey=="pixel") Halftone.Draw(g,sample,Color.FromArgb(148,158,221));
+            else if(StyleKey=="classic") { using(var b=new SolidBrush(NotesApp.Colors[0])) g.FillRectangle(b,sample); }
+            else NoteMaterial.Draw(g,sample,StyleKey,StyleKey=="rain"?Color.SteelBlue:StyleKey=="bubble"?Color.MediumPurple:Color.Gray);
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(0,UiMetrics.Px(27),Width,UiMetrics.Px(22)),Color.FromArgb(51,61,70),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+        } else if(Chosen) {
+            Color ink=Swatch.GetBrightness()<.5F?Color.White:Color.FromArgb(36,68,55);
+            using(var p=new Pen(ink,2)) g.DrawLines(p,new Point[]{new Point(Width/2-5,Height/2),new Point(Width/2-1,Height/2+4),new Point(Width/2+6,Height/2-4)});
+        }
+        if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-4,-4));
+    }
+}
+sealed class BufferedPanel : Panel {
+    internal BufferedPanel() { DoubleBuffered=true; ResizeRedraw=true; }
+}
+sealed class OpacitySlider : Control {
+    int value=100;
+    internal event EventHandler ValueChanged;
+    internal int Value {
+        get { return value; }
+        set { int next=Math.Max(30,Math.Min(100,value)); if(this.value==next) return; this.value=next; Invalidate(); if(ValueChanged!=null) ValueChanged(this,EventArgs.Empty); }
+    }
+    internal OpacitySlider() { SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable,true); TabStop=true; Cursor=Cursors.Hand; AccessibleRole=AccessibleRole.Slider; }
+    void SetFromX(int x) { int inset=UiMetrics.Px(8); Value=30+(int)Math.Round(70.0*(x-inset)/Math.Max(1,Width-2*inset)); }
+    protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if(e.Button!=MouseButtons.Left) return; Focus(); Capture=true; SetFromX(e.X); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if(Capture && e.Button==MouseButtons.Left) SetFromX(e.X); }
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if(e.Button==MouseButtons.Left) Capture=false; }
+    protected override bool IsInputKey(Keys keyData) { return keyData==Keys.Left || keyData==Keys.Right || keyData==Keys.Home || keyData==Keys.End || base.IsInputKey(keyData); }
+    protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if(e.KeyCode==Keys.Left) Value-=5; else if(e.KeyCode==Keys.Right) Value+=5; else if(e.KeyCode==Keys.Home) Value=30; else if(e.KeyCode==Keys.End) Value=100; else return; e.Handled=true; }
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics; g.Clear(Parent.BackColor); g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int inset=UiMetrics.Px(8),y=Height/2,x=inset+(Width-2*inset)*(value-30)/70,r=UiMetrics.Px(6);
+        using(var track=new Pen(Color.FromArgb(220,227,223),UiMetrics.Px(4))) { track.StartCap=track.EndCap=System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(track,inset,y,Width-inset,y); }
+        using(var fill=new Pen(Color.FromArgb(51,112,88),UiMetrics.Px(4))) { fill.StartCap=fill.EndCap=System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(fill,inset,y,x,y); }
+        using(var fill=new SolidBrush(Color.White)) g.FillEllipse(fill,x-r,y-r,r*2,r*2);
+        using(var border=new Pen(Color.FromArgb(51,112,88),UiMetrics.Px(1))) g.DrawEllipse(border,x-r,y-r,r*2,r*2);
+        if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-1,-1));
+    }
+}
+sealed class AppearancePanel : UserControl {
+    readonly NoteWindow note;
+    readonly List<ChoiceButton> styles=new List<ChoiceButton>(),colors=new List<ChoiceButton>();
+    readonly TextBox hex;
+    readonly Button apply;
+    readonly Label feedback;
+    readonly OpacitySlider opacitySlider;
+    readonly Label opacityLabel;
+    readonly ToolTip tips=new ToolTip();
+    internal AppearancePanel(NoteWindow note) {
+        this.note=note; AutoScaleMode=AutoScaleMode.None; Size=new Size(UiMetrics.Px(264),UiMetrics.Px(244)); BackColor=Color.FromArgb(252,252,253); Font=new Font("Microsoft YaHei UI",9F);
+        LabelAt(Loc.T("外观"),12,8,240,20,true);
+        string[] keys={"classic","pixel","rain"}; string[] names={"经典纸条","点阵","水彩"};
+        for(int i=0;i<keys.Length;i++) {
+            string key=keys[i]; var b=new ChoiceButton { StyleKey=key,Text=Loc.T(names[i]),AccessibleName=Loc.T(names[i]),Bounds=Rect(12+i*82,36,76,52) };
+            b.Click+=delegate { note.Data.Style=key; Changed(); }; styles.Add(b); Controls.Add(b);
+        }
+        LabelAt(Loc.T("便签颜色"),12,96,240,18,false);
+        for(int i=0;i<6;i++) {
+            int index=i; var b=new ChoiceButton { Bounds=Rect(12+i*41,120,32,24) };
+            b.Click+=delegate { if(note.Data.Style=="pixel") note.Data.DotColorArgb=NotesApp.DotColors[index].ToArgb(); else if(note.IsMaterial) note.Data.FrostColorArgb=NotesApp.FrostColors[index].ToArgb(); else note.Data.ColorIndex=index; Changed(); };
+            colors.Add(b); Controls.Add(b);
+        }
+        hex=new TextBox { Bounds=Rect(12,154,130,24),MaxLength=7,AccessibleName=Loc.T("自定义颜色"),BorderStyle=BorderStyle.FixedSingle };
+        apply=new Button { Bounds=Rect(150,152,102,26),Text=Loc.T("应用颜色"),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(234,242,238),Cursor=Cursors.Hand }; apply.FlatAppearance.BorderColor=Color.FromArgb(210,224,216);
+        feedback=LabelAt("",12,150,240,28,false); Controls.Add(hex); Controls.Add(apply); hex.BringToFront(); apply.BringToFront();
+        apply.Click+=delegate {
+            if(!Regex.IsMatch(hex.Text,"^#[0-9a-fA-F]{6}$")) { hex.BackColor=Color.MistyRose; tips.Show("#RRGGBB",hex,0,-20,2000); return; }
+            Color chosen=ColorTranslator.FromHtml(hex.Text);
+            if(note.Data.Style=="pixel") note.Data.DotColorArgb=chosen.ToArgb(); else if(note.IsMaterial) note.Data.FrostColorArgb=chosen.ToArgb();
+            Changed();
+        };
+        opacityLabel=LabelAt("",12,186,240,18,false);
+        opacitySlider=new OpacitySlider { Bounds=Rect(12,208,240,24),AccessibleName=Loc.T("不透明度") };
+        Controls.Add(opacitySlider);
+        opacitySlider.ValueChanged+=delegate { note.Data.Opacity=opacitySlider.Value/100.0; note.ApplyOpacity(); note.app.Changed(); opacityLabel.Text=Loc.T("不透明度")+"  "+opacitySlider.Value+"%"; };
+        RefreshChoices();
+    }
+    static Rectangle Rect(int x,int y,int w,int h) { return new Rectangle(UiMetrics.Px(x),UiMetrics.Px(y),UiMetrics.Px(w),UiMetrics.Px(h)); }
+    Label LabelAt(string text,int x,int y,int w,int h,bool title) {
+        var label=new Label { Text=text,Bounds=Rect(x,y,w,h),ForeColor=Color.FromArgb(75,86,96),TextAlign=ContentAlignment.MiddleLeft };
+        if(title) label.Font=new Font(Font.FontFamily,10F,FontStyle.Bold); Controls.Add(label); return label;
+    }
+    void Changed() { note.RefreshStyle(); note.app.Changed(); RefreshChoices(); }
+    internal void RefreshChoices() {
+        opacitySlider.Value=(int)Math.Round(note.SavedOpacity*100); opacityLabel.Text=Loc.T("不透明度")+"  "+opacitySlider.Value+"%";
+        foreach(var b in styles) { b.Chosen=b.StyleKey==note.Data.Style; b.Invalidate(); }
+        Color[] palette=note.Data.Style=="pixel"?NotesApp.DotColors:note.IsMaterial?NotesApp.FrostColors:NotesApp.Colors;
+        Color selected=note.Data.Style=="pixel"?note.DotInk:note.IsMaterial?note.FrostInk:note.NoteColor;
+        for(int i=0;i<colors.Count;i++) { var b=colors[i]; b.Visible=i<palette.Length; if(b.Visible) { Color swatch=palette[i]; b.Swatch=swatch; b.Chosen=swatch.ToArgb()==selected.ToArgb(); b.AccessibleName=ColorTranslator.ToHtml(swatch); tips.SetToolTip(b,b.AccessibleName); b.Invalidate(); } }
+        // Control.Visible includes parent visibility. During dropdown Opening the
+        // parent is still hidden, so use the style state instead of hex.Visible.
+        bool customColor=note.IsMaterial || note.Data.Style=="pixel";
+        hex.Visible=apply.Visible=customColor; feedback.Visible=!customColor;
+        feedback.Text=Loc.T("点击样式与颜色，即时应用"); hex.Text=ColorTranslator.ToHtml(Color.FromArgb(selected.R,selected.G,selected.B)); hex.BackColor=Color.White;
+    }
+    protected override void Dispose(bool disposing) { if(disposing) tips.Dispose(); base.Dispose(disposing); }
+}
+static class NoteDialog {
+    internal static bool Confirm(Form owner,string title,string body) { return Show(owner,title,body,true)==DialogResult.OK; }
+    internal static void Information(Form owner,string title,string body) { Show(owner,title,body,false); }
+    static DialogResult Show(Form owner,string title,string body,bool confirm) {
+        using(var dialog=new Form { Text=title,FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,AutoScaleMode=AutoScaleMode.None,ClientSize=new Size(UiMetrics.Px(380),UiMetrics.Px(confirm?190:300)),BackColor=Color.FromArgb(252,252,253),Font=new Font("Microsoft YaHei UI",10F) }) {
+            using(var path=NoteIconButton.Rounded(new RectangleF(0,0,dialog.Width,dialog.Height),UiMetrics.Px(14))) dialog.Region=new Region(path);
+            var heading=new Label { Text=title,Bounds=new Rectangle(UiMetrics.Px(24),UiMetrics.Px(20),UiMetrics.Px(332),UiMetrics.Px(30)),Font=new Font(dialog.Font.FontFamily,13F,FontStyle.Bold) };
+            var content=new Label { Text=body,Bounds=new Rectangle(UiMetrics.Px(24),UiMetrics.Px(62),UiMetrics.Px(332),dialog.Height-UiMetrics.Px(126)),ForeColor=Color.FromArgb(83,93,103) };
+            var ok=new Button { Text=Loc.T(confirm?"删除":"完成"),DialogResult=DialogResult.OK,FlatStyle=FlatStyle.Flat,BackColor=confirm?Color.FromArgb(176,66,66):Color.FromArgb(39,88,72),ForeColor=Color.White,Bounds=new Rectangle(dialog.Width-UiMetrics.Px(118),dialog.Height-UiMetrics.Px(52),UiMetrics.Px(94),UiMetrics.Px(32)) }; ok.FlatAppearance.BorderSize=0;
+            var cancel=new Button { Text=Loc.T("取消"),DialogResult=DialogResult.Cancel,FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(dialog.Width-UiMetrics.Px(224),dialog.Height-UiMetrics.Px(52),UiMetrics.Px(94),UiMetrics.Px(32)),Visible=confirm }; cancel.FlatAppearance.BorderColor=Color.FromArgb(220,224,228);
+            dialog.Controls.AddRange(new Control[]{heading,content,ok,cancel}); dialog.AcceptButton=confirm?cancel:ok; dialog.CancelButton=confirm?cancel:ok;
+            return dialog.ShowDialog(owner);
+        }
+    }
+}
+
+static class UiMetrics {
+    internal static readonly float Scale=ReadScale();
+    static float ReadScale() { using(var g=Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX/96F; }
+    internal static int Px(float value) { return Math.Max(0,(int)Math.Round(value*Scale)); }
+    internal static Padding Insets(int left,int top,int right,int bottom) { return new Padding(Px(left),Px(top),Px(right),Px(bottom)); }
 }
 
 class NotesApp : ApplicationContext {
@@ -183,17 +380,13 @@ class NotesApp : ApplicationContext {
     internal static readonly Color[] DotColors = { Color.FromArgb(105,115,204), Color.FromArgb(102,184,158), Color.FromArgb(209,156,110), Color.FromArgb(199,120,158), Color.FromArgb(199,196,176), Color.FromArgb(130,143,161) };
     internal static readonly Color[] FrostColors = { Color.FromArgb(245,89,20), Color.FromArgb(46,138,204), Color.FromArgb(56,166,120), Color.FromArgb(199,87,133), Color.FromArgb(135,102,194), Color.FromArgb(110,122,133) };
     string StorePath { get { return Path.Combine(folder, "notes.xml"); } }
-    internal NotesApp() {
+    internal NotesApp(bool registerHotKey = true) {
         Directory.CreateDirectory(folder);
         tray = new NotifyIcon();
         using (Bitmap bitmap = new Bitmap(32,32)) {
             using (Graphics g = Graphics.FromImage(bitmap)) {
                 g.Clear(Color.Transparent);
-                g.FillRectangle(Brushes.Goldenrod, 3,3,26,26);
-                g.FillRectangle(Brushes.LemonChiffon, 5,5,22,22);
-                g.DrawLine(Pens.DarkGoldenrod, 9,12,23,12);
-                g.DrawLine(Pens.DarkGoldenrod, 9,17,23,17);
-                g.DrawLine(Pens.DarkGoldenrod, 9,22,18,22);
+                StickyBrand.Draw(g,new Rectangle(0,0,32,32));
             }
             IntPtr handle = bitmap.GetHicon();
             using (Icon icon = Icon.FromHandle(handle)) { tray.Icon = (Icon)icon.Clone(); }
@@ -207,8 +400,8 @@ class NotesApp : ApplicationContext {
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Loc.T("退出（保留内容）"), null, delegate { Quit(); });
         menu.Items.Add(Loc.Menu(Save));
-        tray.ContextMenuStrip = menu;
-        hotKey=new WakeHotKey(ShowAll);
+        MenuDesign.Apply(menu); tray.ContextMenuStrip = menu;
+        if(registerHotKey) hotKey=new WakeHotKey(ShowAll);
         tray.DoubleClick += delegate { ShowAll(); };
         tray.Visible = true;
         timer = new System.Windows.Forms.Timer { Interval = 600 };
@@ -232,7 +425,8 @@ class NotesApp : ApplicationContext {
     internal void Create(NoteData data) {
         if (data == null) {
             Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            data = new NoteData { X = area.Left + 80 + (Windows.Count % 8)*24, Y = area.Top + 80 + (Windows.Count % 8)*24 };
+            int side=Math.Min(UiMetrics.Px(420),Math.Min(area.Width,area.Height));
+            data = new NoteData { X = area.Left + 80 + (Windows.Count % 8)*24, Y = area.Top + 80 + (Windows.Count % 8)*24, Width=side, Height=side };
         }
         NoteWindow window = new NoteWindow(this, data);
         Windows.Add(window); if (data.Collapsed) window.Collapse(); else window.Show(); Changed();
@@ -257,7 +451,7 @@ class NotesApp : ApplicationContext {
         }
     }
     internal void Delete(NoteWindow window) {
-        if (!String.IsNullOrWhiteSpace(window.Data.Text) && MessageBox.Show(Loc.T("确定删除这张便签？"), Loc.T("删除便签"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (!String.IsNullOrWhiteSpace(window.Data.Text) && !NoteDialog.Confirm(window,Loc.T("删除便签"),Loc.T("便签中的文字会被删除。"))) return;
         int index = Windows.IndexOf(window);
         Windows.Remove(window); Changed();
         if (!Save()) { Windows.Insert(index, window); Changed(); return; }
@@ -268,9 +462,105 @@ class NotesApp : ApplicationContext {
     void Quit() {
         if (exiting || !Save()) return;
         exiting = true;
-        hotKey.Dispose(); timer.Dispose(); tray.Visible = false; tray.Icon.Dispose(); tray.Dispose();
+        if(hotKey!=null) hotKey.Dispose(); timer.Dispose(); tray.Visible = false; tray.Icon.Dispose(); tray.Dispose();
         foreach (NoteWindow window in Windows) window.Dispose();
         ExitThread();
+    }
+}
+
+// Vector toolbar icons stay crisp without depending on emoji fonts on Windows.
+sealed class NoteIconButton : Button {
+    readonly string icon;
+    bool hovered, pressed;
+    internal bool Selected;
+    internal NoteIconButton(string kind) {
+        icon=kind; FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor,true);
+        BackColor=Color.Transparent;
+    }
+    internal static System.Drawing.Drawing2D.GraphicsPath Rounded(RectangleF r,float radius) {
+        var path=new System.Drawing.Drawing2D.GraphicsPath(); float d=Math.Min(radius*2,Math.Min(r.Width,r.Height));
+        path.AddArc(r.Left,r.Top,d,d,180,90); path.AddArc(r.Right-d,r.Top,d,d,270,90);
+        path.AddArc(r.Right-d,r.Bottom-d,d,d,0,90); path.AddArc(r.Left,r.Bottom-d,d,d,90,90); path.CloseFigure(); return path;
+    }
+    protected override void OnMouseEnter(EventArgs e) { hovered=true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered=false; pressed=false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { pressed=true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { pressed=false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g=e.Graphics;
+        // Flat Button's transparent background can retain the previous frame.
+        // Repaint an opaque surface before drawing antialiased icons or hover fills.
+        g.Clear(Parent == null ? SystemColors.Control : Parent.BackColor);
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        Color ink=icon=="close" && hovered ? Color.FromArgb(190,65,65) : ForeColor;
+        using(var path=Rounded(new RectangleF(2,2,Width-4,Height-4),8)) {
+            if(hovered || pressed || Selected) using(var b=new SolidBrush(Color.FromArgb(pressed?38:hovered?24:16,ink))) g.FillPath(b,path);
+            if(Focused && ShowFocusCues) using(var p=new Pen(Color.FromArgb(140,ink))) g.DrawPath(p,path);
+        }
+        var state=g.Save(); float scale=g.DpiX/96F;
+        int stroke=Math.Max(2,(int)Math.Round(1.6F*scale));
+        Func<float,float> s=delegate(float value) { return (float)Math.Round(value*scale); };
+        float align=stroke%2==0 ? 0 : .5F;
+        g.TranslateTransform((int)(Width/2)+align,(int)(Height/2)+align);
+        using(var p=new Pen(ink,stroke)) {
+            p.StartCap=p.EndCap=System.Drawing.Drawing2D.LineCap.Round; p.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+            if(icon=="add") { g.DrawLine(p,s(-6),0,s(6),0); g.DrawLine(p,0,s(-6),0,s(6)); }
+            else if(icon=="close") { g.DrawLine(p,s(-4),s(-4),s(4),s(4)); g.DrawLine(p,s(4),s(-4),s(-4),s(4)); }
+            else if(icon=="bubble") { g.DrawEllipse(p,s(-6),s(-6),s(12),s(12)); using(var b=new SolidBrush(ink)) g.FillEllipse(b,s(-2),s(-2),s(4),s(4)); }
+            else if(icon=="settings") {
+                for(int i=0;i<3;i++) { float y=s(-5+i*5), x=s(i==1?3:-2); g.DrawLine(p,s(-7),y,s(7),y); using(var b=new SolidBrush(Parent.BackColor)) g.FillEllipse(b,x-s(2),y-s(2),s(4),s(4)); g.DrawEllipse(p,x-s(2),y-s(2),s(4),s(4)); }
+            } else {
+                g.RotateTransform(35);
+                PointF[] points={new PointF(s(-3),s(-7)),new PointF(s(3),s(-7)),new PointF(s(3),s(-1)),new PointF(s(5),s(2)),new PointF(s(-5),s(2)),new PointF(s(-3),s(-1))};
+                if(Selected) using(var b=new SolidBrush(ink)) g.FillPolygon(b,points); else g.DrawPolygon(p,points);
+                g.DrawLine(p,0,s(2),0,s(8));
+            }
+        }
+        g.Restore(state);
+    }
+}
+
+// Framework RichTextBox uses the older RichEdit engine. Windows' modern Unicode
+// engine provides better shaping and font fallback for multilingual notes.
+sealed class NoteEditor : RichTextBox {
+    [DllImport("user32.dll",EntryPoint="SendMessageW")] static extern IntPtr ScrollMessage(IntPtr window,int message,IntPtr w,IntPtr l);
+    int wheelRemainder;
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern IntPtr LoadLibrary(string name);
+    static readonly IntPtr modernRichEdit = LoadLibrary("Msftedit.dll");
+    protected override CreateParams CreateParams {
+        get { var parameters=base.CreateParams; if(modernRichEdit!=IntPtr.Zero) parameters.ClassName="RICHEDIT50W"; return parameters; }
+    }
+    protected override void WndProc(ref Message message) {
+        if(message.Msg==0x20A && ScrollBars==RichTextBoxScrollBars.None && (message.WParam.ToInt64()&8)==0) {
+            wheelRemainder+=(short)((message.WParam.ToInt64()>>16)&0xFFFF);
+            int notches=wheelRemainder/120; wheelRemainder%=120;
+            int lines=SystemInformation.MouseWheelScrollLines;
+            if(lines<0) lines=Math.Max(1,ClientSize.Height/Math.Max(1,Font.Height)-1);
+            if(notches!=0 && lines!=0) ScrollMessage(Handle,0xB6,IntPtr.Zero,(IntPtr)(-notches*lines));
+            message.Result=IntPtr.Zero; return;
+        }
+        base.WndProc(ref message);
+    }
+    internal void ApplyScriptFonts(Func<string,float,FontStyle,Font> font) {
+        var elements=System.Globalization.StringInfo.GetTextElementEnumerator(Text);
+        while(elements.MoveNext()) {
+            string element=elements.GetTextElement();
+            // Input methods can briefly expose an incomplete surrogate while editing.
+            if(Char.IsSurrogate(element[0]) && !(element.Length>1 && Char.IsSurrogatePair(element,0))) continue;
+            int code=Char.ConvertToUtf32(element,0);
+            string family=null;
+            if ((code>=0x1F000 && code<=0x1FAFF) || (code>=0x2600 && code<=0x27BF) || code==0xFE0F) family="Segoe UI Emoji";
+            else if ((code>=0x1100 && code<=0x11FF) || (code>=0x3130 && code<=0x318F) || (code>=0xAC00 && code<=0xD7AF)) family="Malgun Gothic";
+            else if (code>=0x3040 && code<=0x30FF) family="Yu Gothic UI";
+            if(family==null) continue;
+            Select(elements.ElementIndex,element.Length);
+            Font current=SelectionFont ?? Font;
+            SelectionFont=font(family,current.Size,current.Style);
+        }
     }
 }
 
@@ -292,7 +582,7 @@ class NoteWindow : Form {
     internal Color NoteColor { get {
         if(Data.Style=="pixel") return Color.FromArgb(14,17,28);
         if(Data.Style=="frost") return Color.FromArgb(245,244,241);
-        if(IsMaterial) return NoteMaterial.BaseColor(FrostInk);
+        if(IsMaterial) return NoteMaterial.SurfaceColor(Data.Style,FrostInk);
         return NotesApp.Colors[Math.Max(0,Math.Min(3,Data.ColorIndex))];
     } }
     internal Color DotInk { get { return Data.DotColorArgb == 0 ? NotesApp.DotColors[0] : Color.FromArgb(Data.DotColorArgb); } }
@@ -308,21 +598,23 @@ class NoteWindow : Form {
     readonly Panel header, footer, body;
     readonly Label title, status, grip;
     readonly ContextMenuStrip menu;
+    readonly ContextMenuStrip appearanceMenu;
     readonly ToolTip tips = new ToolTip();
     bool ready;
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
     internal NoteWindow(NotesApp owner, NoteData data) {
-        app = owner; Data = data; if(Data.Style=="frost") { Data.Style="classic"; Data.ColorIndex=0; } if (Data.Style == "minimal") { Data.Style="classic"; Data.ColorIndex=1; } if (Data.Style == "feather") Data.Style = "engraving";
+        app = owner; Data = data; if(Data.Style=="bubble") { Data.Style="classic"; Data.ColorIndex=2; } if(Data.Style=="engraving" || Data.Style=="feather") { Data.Style="classic"; Data.ColorIndex=0; } if(Data.Style=="frost") { Data.Style="classic"; Data.ColorIndex=0; } if (Data.Style == "minimal") { Data.Style="classic"; Data.ColorIndex=1; } if (Data.Style == "feather") Data.Style = "engraving";
         try { Icon=new Icon(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Assets","Sticky.ico")); } catch { }
-        if(Data.EdgeDock!="top" && Data.EdgeDock!="left" && Data.EdgeDock!="right") Data.EdgeDock=null;
+        if(Data.EdgeDock!="top" && Data.EdgeDock!="bottom" && Data.EdgeDock!="left" && Data.EdgeDock!="right") Data.EdgeDock=null;
         Text = "Sticky"; FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.Manual; MinimumSize = new Size(320,180);
-        Bounds = new Rectangle(data.X, data.Y, Math.Max(320,data.Width), Math.Max(180,data.Height));
+        AutoScaleMode=AutoScaleMode.None;
+        StartPosition = FormStartPosition.Manual; MinimumSize = new Size(UiMetrics.Px(320),UiMetrics.Px(180));
+        Bounds = new Rectangle(data.X, data.Y, Math.Max(MinimumSize.Width,data.Width), Math.Max(MinimumSize.Height,data.Height));
         ShowInTaskbar = false; Font = new Font("Microsoft YaHei UI", 10F);
-        Padding = new Padding(0); KeyPreview = true;
-        header = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(10,0,4,0) };
-        title = new Label { Text = "Sticky", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        Padding = new Padding(UiMetrics.Px(6)); KeyPreview = true; DoubleBuffered = true;
+        header = new BufferedPanel { Dock = DockStyle.Top, Height = UiMetrics.Px(36), Padding = UiMetrics.Insets(8,4,8,4) };
+        title = new Label { Text = "", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = TextFont("Microsoft YaHei UI", 8F) };
         Button add = Button("＋", 34); add.Click += delegate { app.Create(null); };
         pinButton = Button("📌", 34); pinButton.Click += delegate { Data.Pinned = !Data.Pinned; RefreshStyle(); app.Changed(); };
         Button ball = Button("◈", 30); ball.Click += delegate { Collapse(); };
@@ -330,108 +622,95 @@ class NoteWindow : Form {
         Button more = Button("···", 34);
         Button close = Button("×", 30); close.Click += delegate { app.Save(); HideNote(); };
         header.Controls.Add(title); header.Controls.Add(add); header.Controls.Add(ball); header.Controls.Add(pinButton); header.Controls.Add(more); header.Controls.Add(close);
-        footer = new Panel { Dock = DockStyle.Bottom, Height = 27, Padding = new Padding(12,0,5,0) };
-        status = new Label { Dock = DockStyle.Fill, Text = Loc.T("自动保存"), ForeColor = Color.FromArgb(115,108,83), Font = new Font("Microsoft YaHei UI", 8F), TextAlign = ContentAlignment.MiddleLeft };
-        grip = new Label { Dock = DockStyle.Right, Width = 20, Text = "◢", TextAlign = ContentAlignment.MiddleRight, ForeColor = Color.FromArgb(150,140,112), Cursor = Cursors.SizeNWSE };
+        add.Dock = more.Dock = DockStyle.Left;
+        header.Controls.SetChildIndex(add, 5);
+        header.Controls.SetChildIndex(more, 4);
+        header.Controls.SetChildIndex(close, 3);
+        header.Controls.SetChildIndex(ball, 2);
+        header.Controls.SetChildIndex(pinButton, 1);
+        title.BackColor = Color.Transparent;
+        tips.SetToolTip(add, Loc.T("新建便签    Ctrl+N")); add.AccessibleName = Loc.T("新建便签");
+        tips.SetToolTip(more, Loc.T("外观")); more.AccessibleName = Loc.T("外观");
+        tips.SetToolTip(close, Loc.T("关闭便签（保留内容）")); close.AccessibleName = Loc.T("关闭便签（保留内容）");
+        ball.AccessibleName = Loc.T("缩成悬浮球");
+        footer = new BufferedPanel { Dock = DockStyle.Bottom, Height = UiMetrics.Px(22), Padding = UiMetrics.Insets(16,0,8,0) };
+        status = new Label { Dock = DockStyle.Fill, AutoEllipsis=true, Text = Loc.T("自动保存"), ForeColor = Color.FromArgb(115,108,83), Font = new Font("Microsoft YaHei UI", 8F), TextAlign = ContentAlignment.MiddleLeft };
+        grip = new Label { Dock = DockStyle.Right, Width = 20, Text = "", Cursor = Cursors.SizeNWSE };
+        grip.Paint += delegate(object sender, PaintEventArgs e) {
+            using (Pen pen = new Pen(grip.ForeColor, 1)) {
+                for (int i=0;i<3;i++) e.Graphics.DrawLine(pen, grip.Width-6-i*4, grip.Height-7, grip.Width-6, grip.Height-7-i*4);
+            }
+        };
         footer.Controls.Add(status); footer.Controls.Add(grip);
-        body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14,7,12,8) };
-        editor = new RichTextBox { Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, AcceptsTab = true, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical, Font = TextFont("Microsoft YaHei UI", 12F), ForeColor = Color.FromArgb(53,51,43), Text = data.Text ?? "", MaxLength = 0 };
+        body = new BufferedPanel { Dock = DockStyle.Fill, Padding = new Padding(20,12,20,12) };
+        editor = new NoteEditor { Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, AcceptsTab = true, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.None, Font = TextFont("Microsoft YaHei UI", 12F), ForeColor = Color.FromArgb(53,51,43), Text = data.Text ?? "", MaxLength = 0 };
         body.Controls.Add(editor); Controls.Add(body); Controls.Add(footer); Controls.Add(header);
-        menu = new ContextMenuStrip();
-        menu.Items.Add(Loc.T("新建便签    Ctrl+N"), null, delegate { app.Create(null); });
-        ToolStripMenuItem pinned = new ToolStripMenuItem(Loc.T("始终置顶"));
-        pinned.Click += delegate { Data.Pinned = !Data.Pinned; RefreshStyle(); app.Changed(); };
-        menu.Items.Add(pinned);
+        menu = new ContextMenuStrip { ShowImageMargin=false, ShowItemToolTips=true, Font=TextFont("Microsoft YaHei UI",9F) };
+        appearanceMenu = new ContextMenuStrip { ShowImageMargin=false, Font=TextFont("Microsoft YaHei UI",9F) };
         ToolStripMenuItem dockTop=new ToolStripMenuItem(Loc.T("吸附到顶部"));
         ToolStripMenuItem dockLeft=new ToolStripMenuItem(Loc.T("吸附到左侧"));
         ToolStripMenuItem dockRight=new ToolStripMenuItem(Loc.T("吸附到右侧"));
+        ToolStripMenuItem dockBottom=new ToolStripMenuItem(Loc.T("吸附到底部"));
+        dockBottom.Click+=delegate { DockTo("bottom"); };
         dockTop.Click+=delegate { DockTo("top"); }; dockLeft.Click+=delegate { DockTo("left"); }; dockRight.Click+=delegate { DockTo("right"); };
-        menu.Items.Add(dockTop); menu.Items.Add(dockLeft); menu.Items.Add(dockRight);
-        menu.Items.Add(Loc.T("取消贴边吸附"),null,delegate { DetachEdge(); });
-        menu.Items.Add(Loc.T("绑定窗口…"),null,delegate { BeginFollow(false); });
-        menu.Items.Add(Loc.T("跟随 App…"),null,delegate { BeginFollow(true); });
-        menu.Items.Add(Loc.T("取消窗口跟随"),null,delegate { UnbindWindow(); });
+        var docking=new ToolStripMenuItem(Loc.T("吸附与跟随")); menu.Items.Add(docking);
+        var screenAuto=new ToolStripMenuItem(Loc.T("拖到屏幕边缘时吸附")) { CheckOnClick=true, Checked=Data.AutoScreenDock };
+        var windowAuto=new ToolStripMenuItem(Loc.T("拖到窗口边缘时吸附")) { CheckOnClick=true, Checked=Data.AutoWindowDock };
+        screenAuto.Click+=delegate { Data.AutoScreenDock=screenAuto.Checked; if(!Data.AutoScreenDock) DetachEdge(); app.Changed(); };
+        windowAuto.Click+=delegate { Data.AutoWindowDock=windowAuto.Checked; if(!Data.AutoWindowDock && autoAttached) UnbindWindow(); app.Changed(); };
+        docking.DropDownItems.Add(screenAuto); docking.DropDownItems.Add(windowAuto);
+        docking.DropDownItems.Add(new ToolStripSeparator());
+        docking.DropDownItems.Add(dockTop); docking.DropDownItems.Add(dockBottom); docking.DropDownItems.Add(dockLeft); docking.DropDownItems.Add(dockRight);
+        docking.DropDownItems.Add(Loc.T("取消贴边吸附"),null,delegate { DetachEdge(); });
+        docking.DropDownItems.Add(new ToolStripSeparator());
+        var fixedWindow=docking.DropDownItems.Add(Loc.T("跟随这个窗口…"),null,delegate { BeginFollow(false); });
+        fixedWindow.ToolTipText=Loc.T("仅跟随选中的窗口；切换到同一应用的其他窗口时隐藏。");
+        var followApp=docking.DropDownItems.Add(Loc.T("跟随应用的当前窗口…"),null,delegate { BeginFollow(true); });
+        followApp.ToolTipText=Loc.T("跟随所选进程的当前窗口；不支持浏览器单独标签页。");
+        docking.DropDownItems.Add(Loc.T("取消窗口跟随"),null,delegate { UnbindWindow(); });
         ToolStripMenuItem locked = new ToolStripMenuItem(Loc.T("锁定位置与大小"));
         locked.Click += delegate { Data.Locked = !Data.Locked; RefreshStyle(); app.Changed(); };
         menu.Items.Add(locked);
-        ToolStripMenuItem colors = new ToolStripMenuItem(Loc.T("便签颜色"));
-        string[] names = { Loc.T("暖黄"), Loc.T("护眼绿"), Loc.T("浅蓝"), Loc.T("淡粉"), Loc.T("暖白"), Loc.T("冷灰") };
-        string[] frostNames = { Loc.T("暖橙"), Loc.T("湖蓝"), Loc.T("薄荷"), Loc.T("玫粉"), Loc.T("淡紫"), Loc.T("烟灰") };
-        string[] dotNames = { Loc.T("雾蓝"), Loc.T("薄荷"), Loc.T("蜜桃"), Loc.T("玫粉"), Loc.T("暖白"), Loc.T("冷灰") };
-        for (int i=0; i<names.Length; i++) {
-            int index=i;
-            colors.DropDownItems.Add(names[i], null, delegate {
-                if (Data.Style == "pixel") Data.DotColorArgb=NotesApp.DotColors[index].ToArgb();
-                else if (IsMaterial) Data.FrostColorArgb=NotesApp.FrostColors[index].ToArgb();
-                else { Data.Style="classic"; Data.ColorIndex=Math.Min(3,index); }
-                RefreshStyle(); app.Changed();
-            });
-        }
-        ToolStripMenuItem customDot = new ToolStripMenuItem(Loc.T("自定义点阵颜色…"));
-        customDot.Click += delegate {
-            using (ColorDialog dialog = new ColorDialog { Color=IsMaterial?FrostInk:DotInk, FullOpen=true }) {
-                if (dialog.ShowDialog(this)==DialogResult.OK) { if (IsMaterial) Data.FrostColorArgb=dialog.Color.ToArgb(); else Data.DotColorArgb=dialog.Color.ToArgb(); RefreshStyle(); app.Changed(); }
-            }
-        };
-        colors.DropDownItems.Add(customDot);
-        menu.Items.Add(colors);
-        ToolStripMenuItem styles = new ToolStripMenuItem(Loc.T("便签样式"));
-        string[] styleNames = { Loc.T("经典纸条"), Loc.T("点阵"), Loc.T("铅笔素描"), Loc.T("水彩"), Loc.T("泡泡玻璃") };
-        string[] styleKeys = { "classic", "pixel", "engraving", "rain", "bubble" };
-        for (int i=0; i<styleKeys.Length; i++) {
-            string key = styleKeys[i];
-            ToolStripMenuItem choice = new ToolStripMenuItem(styleNames[i]);
-            choice.Click += delegate { Data.Style = key; RefreshStyle(); app.Changed(); };
-            styles.DropDownItems.Add(choice);
-        }
-        menu.Items.Add(styles);
-        menu.Items.Add(Loc.T("缩成悬浮球"), null, delegate { Collapse(); });
+        var appearancePanel=new AppearancePanel(this);
+        var appearanceHost=new ToolStripControlHost(appearancePanel) { Margin=Padding.Empty, Padding=Padding.Empty, AutoSize=false, Size=appearancePanel.Size };
+        appearanceMenu.Padding=Padding.Empty;
+        appearanceMenu.Items.Add(appearanceHost);
+        appearanceMenu.Opening+=delegate { appearancePanel.RefreshChoices(); };
+        appearanceMenu.Closing+=delegate(object sender,ToolStripDropDownClosingEventArgs e) { if(e.CloseReason==ToolStripDropDownCloseReason.ItemClicked) e.Cancel=true; };
         menu.Items.Add(Loc.T("快捷键与 Markdown"), null, delegate {
-            MessageBox.Show(Loc.T("Ctrl + / -：放大 / 缩小字号\nCtrl+0：恢复字号\nCtrl+1…6：标题级别，再按取消\nCtrl+B / Ctrl+I：粗体 / 斜体\n\n支持 # 至 ###### 标题、**粗体**、*斜体* 和 `代码`，保留 Markdown 标记。"), "Sticky");
+            NoteDialog.Information(this,Loc.T("快捷键与 Markdown"),Loc.T("Ctrl + / -：放大 / 缩小字号\nCtrl+0：恢复字号\nCtrl+1…6：标题级别，再按取消\nCtrl+B / Ctrl+I：粗体 / 斜体\n\n支持 # 至 ###### 标题、**粗体**、*斜体* 和 `代码`，保留 Markdown 标记。"));
         });
         menu.Items.Add(Loc.T("显示所有便签"), null, delegate { app.ShowAll(); });
-        menu.Items.Add(Loc.T("收起这张（保留内容）"), null, delegate { app.Save(); HideNote(); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Loc.T("删除这张便签…"), null, delegate { app.Delete(this); });
         menu.Items.Add(Loc.Menu(app.Save));
-        menu.Opening += delegate {
-            pinned.Checked = Data.Pinned; locked.Checked = Data.Locked;
+        System.ComponentModel.CancelEventHandler refreshMenus = delegate {
+            locked.Checked = Data.Locked;
             dockTop.Checked=Data.EdgeDock=="top"; dockLeft.Checked=Data.EdgeDock=="left"; dockRight.Checked=Data.EdgeDock=="right";
-            dockTop.Enabled=dockLeft.Enabled=dockRight.Enabled=!Data.Locked;
-            bool pixel=Data.Style=="pixel", frost=IsMaterial; colors.Text=pixel?Loc.T("点阵颜色"):frost?Loc.T("材质颜色"):Loc.T("便签颜色"); customDot.Visible=pixel || frost; customDot.Text=Loc.T("自定义颜色…"); colors.Visible=true;
-            for (int i=0;i<names.Length;i++) { colors.DropDownItems[i].Text=pixel?dotNames[i]:frost?frostNames[i]:names[i]; colors.DropDownItems[i].Visible=pixel || frost || i<4; }
-            for (int i=0; i<styleKeys.Length; i++) ((ToolStripMenuItem)styles.DropDownItems[i]).Checked = Data.Style == styleKeys[i];
+            dockBottom.Checked=Data.EdgeDock=="bottom";
+            dockTop.Enabled=dockLeft.Enabled=dockRight.Enabled=dockBottom.Enabled=!Data.Locked;
         };
+        menu.Opening += refreshMenus;
+        MenuDesign.Apply(menu); MenuDesign.Apply(appearanceMenu);
         header.Paint += delegate(object sender, PaintEventArgs e) {
-            if (Data.Style == "pixel") Halftone.Draw(e.Graphics, header.ClientRectangle, DotInk);
-            else if (IsMaterial) NoteMaterial.Draw(e.Graphics,header.ClientRectangle,Data.Style,FrostInk);
+            // A quiet toolbar keeps the controls readable across all materials.
         };
         body.Paint += delegate(object sender, PaintEventArgs e) {
             if (Data.Style == "pixel") Halftone.Draw(e.Graphics, body.ClientRectangle, DotInk);
             else if (IsMaterial) NoteMaterial.Draw(e.Graphics,body.ClientRectangle,Data.Style,FrostInk);
         };
         footer.Paint += delegate(object sender, PaintEventArgs e) {
-            if (Data.Style == "pixel") Halftone.Draw(e.Graphics, footer.ClientRectangle, DotInk);
-            else if (IsMaterial) NoteMaterial.Draw(e.Graphics,footer.ClientRectangle,Data.Style,FrostInk);
+            // Match the toolbar instead of restarting the texture in every panel.
         };
-        ContextMenuStrip editMenu = new ContextMenuStrip();
-        editMenu.Items.Add(Loc.T("撤销"), null, delegate { editor.Undo(); });
-        editMenu.Items.Add(Loc.T("剪切"), null, delegate { editor.Cut(); });
-        editMenu.Items.Add(Loc.T("复制"), null, delegate { editor.Copy(); });
-        editMenu.Items.Add(Loc.T("粘贴"), null, delegate { editor.SelectedText = Clipboard.ContainsText() ? Clipboard.GetText() : ""; });
-        editMenu.Items.Add(Loc.T("全选"), null, delegate { editor.SelectAll(); });
-        ToolStripMenuItem operations = new ToolStripMenuItem(Loc.T("便签操作"));
-        operations.Click += delegate { menu.Show(Cursor.Position); };
-        editMenu.Items.Add(new ToolStripSeparator()); editMenu.Items.Add(operations);
-        editor.ContextMenuStrip = editMenu;
+        editor.ContextMenuStrip = menu;
         title.ContextMenuStrip = header.ContextMenuStrip = menu;
-        more.Click += delegate { menu.Show(more, new Point(0, more.Height)); };
+        more.Click += delegate { appearanceMenu.Show(more, new Point(0, more.Height)); };
         title.MouseDown += Drag; header.MouseDown += Drag;
         title.MouseMove += DragMove; header.MouseMove += DragMove;
         title.MouseUp += DragEnd; header.MouseUp += DragEnd;
         grip.MouseDown += delegate(object sender, MouseEventArgs e) { if (!Data.Locked && e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)17, IntPtr.Zero); } };
         editor.TextChanged += delegate { if (formatting) return; edgeEditing=ready; Data.Text = editor.Text; RenderMarkdown(); app.Changed(); };
-        LocationChanged += delegate { CaptureBounds(); }; SizeChanged += delegate { CaptureBounds(); };
+        LocationChanged += delegate { CaptureBounds(); }; SizeChanged += delegate { UpdateWindowShape(); CaptureBounds(); };
         Deactivate += delegate { edgeEditing=false; TopMost=Data.Pinned; app.Save(); };
         Shown += delegate { if(Data.EdgeDock!=null && !Data.Collapsed) StartEdgeDock(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e) { app.Save(); if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; HideNote(); } };
@@ -449,18 +728,35 @@ class NoteWindow : Form {
         EnsureVisible(); RefreshStyle(); ready = true; CaptureBounds();
     }
     Button Button(string text, int width) {
-        Button button = new Button { Text = text, Dock = DockStyle.Right, Width = width, FlatStyle = FlatStyle.Flat, TabStop = false, Cursor = Cursors.Hand };
-        button.FlatAppearance.BorderSize = 0;
-        button.Paint += delegate(object sender,PaintEventArgs e) {
-            if(!IsMaterial) return;
-            NoteMaterial.Draw(e.Graphics,button.ClientRectangle,Data.Style,FrostInk);
-            TextRenderer.DrawText(e.Graphics,button.Text,button.Font,button.ClientRectangle,Color.FromArgb(40,58,53),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-        };
-        return button;
+        string icon = text == "＋" ? "add" : text == "📌" ? "pin" : text == "◈" ? "bubble" : text == "×" ? "close" : "settings";
+        return new NoteIconButton(icon) { Dock = DockStyle.Right, Width = UiMetrics.Px(30), TabStop = true, Cursor = Cursors.Hand };
+    }
+    bool liveResize;
+    Size shapedSize;
+    internal double SavedOpacity { get { return Double.IsNaN(Data.Opacity) || Double.IsInfinity(Data.Opacity) ? 1.0 : Math.Max(.3,Math.Min(1,Data.Opacity)); } }
+    internal void ApplyOpacity() { double value=SavedOpacity; if(Math.Abs(Opacity-value)>.001) Opacity=value; }
+    protected override CreateParams CreateParams { get { var p=base.CreateParams; p.ExStyle|=0x02000000; return p; } }
+    internal void BeginLiveResize() { if(liveResize) return; liveResize=true; var old=Region; Region=null; if(old!=null) old.Dispose(); }
+    internal void EndLiveResize() { liveResize=false; shapedSize=Size.Empty; UpdateWindowShape(); }
+    void UpdateWindowShape() {
+        if(liveResize || shapedSize==ClientSize) return;
+        shapedSize=ClientSize;
+        if (ClientSize.Width < 2 || ClientSize.Height < 2) return;
+        using (var path = NoteIconButton.Rounded(new RectangleF(0,0,Width,Height), Data.Style == "bubble" ? 24 : 16)) {
+            Region old = Region; Region = new Region(path); if (old != null) old.Dispose();
+        }
+        Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var path = NoteIconButton.Rounded(new RectangleF(.5F,.5F,Width-1,Height-1), Data.Style == "bubble" ? 24 : 16))
+        using (var pen = new Pen(Color.FromArgb(45, ForeColor))) e.Graphics.DrawPath(pen,path);
     }
     Point dragStart, dragOrigin;
     void Drag(object sender, MouseEventArgs e) {
         if (Data.Locked || e.Button != MouseButtons.Left) return;
+        if(autoAttached) UnbindWindow();
         edgeMoving=true; edgeEditing=false; dragStart=Cursor.Position; dragOrigin=Location; ((Control)sender).Capture=true;
     }
     void DragMove(object sender, MouseEventArgs e) {
@@ -476,21 +772,23 @@ class NoteWindow : Form {
         Size = new Size(Math.Min(Width,area.Width), Math.Min(Height,area.Height));
         Location = new Point(Math.Max(area.Left, Math.Min(Left,area.Right-Width)), Math.Max(area.Top, Math.Min(Top,area.Bottom-Height)));
     }
-    void RefreshStyle() {
+    internal void RefreshStyle() {
+        ApplyOpacity();
         Color color = NoteColor;
         Color ink = Data.Style == "pixel" ? Color.FromArgb(186,191,255) : Data.Style == "frost" ? Color.FromArgb(26,59,46) : Color.FromArgb(53,51,43);
         BackColor = color; editor.BackColor = color;
-        header.BackColor = ControlPaint.Dark(color, 0.03F); footer.BackColor = color;
+        header.BackColor = body.BackColor = footer.BackColor = color;
         ForeColor = editor.ForeColor = title.ForeColor = status.ForeColor = grip.ForeColor = ink;
         foreach (Control control in header.Controls) control.ForeColor = ink;
+        status.ForeColor = grip.ForeColor = title.ForeColor = Color.FromArgb((ink.R+color.R)/2,(ink.G+color.G)/2,(ink.B+color.B)/2);
         editor.Font = TextFont(Data.Style == "pixel" ? "Consolas" : "Microsoft YaHei UI", Math.Max(8,Math.Min(28,Data.FontSize)));
-        Padding = new Padding(0);
-        if (bubble != null) { bubble.TopMost = Data.Pinned; bubble.Invalidate(); }
-        body.Padding = Data.Style == "pixel" ? new Padding(16,12,16,Math.Min(64,Math.Max(16,ClientSize.Height/6))) : new Padding(14,7,12,8);
+        Padding = new Padding(UiMetrics.Px(6)); UpdateWindowShape();
+        if (bubble != null) { bubble.TopMost = true; bubble.Invalidate(); }
+        body.Padding = UiMetrics.Insets(16,8,16,10);
         body.Invalidate(); footer.Invalidate(); header.Invalidate();
-        pinButton.Text = Data.Pinned ? "📌" : Loc.T("置顶"); pinButton.AccessibleName = Data.Pinned ? Loc.T("取消置顶") : Loc.T("始终置顶"); tips.SetToolTip(pinButton, Data.Pinned ? Loc.T("已置顶 · 点击取消") : Loc.T("未置顶 · 点击置顶"));
+        ((NoteIconButton)pinButton).Selected = Data.Pinned; pinButton.Invalidate(); pinButton.AccessibleName = Data.Pinned ? Loc.T("取消置顶") : Loc.T("始终置顶"); tips.SetToolTip(pinButton, Data.Pinned ? Loc.T("已置顶 · 点击取消") : Loc.T("未置顶 · 点击置顶"));
         TopMost = Data.Pinned; RenderMarkdown();
-        title.Text = Data.Locked ? Loc.T("Sticky · 锁定") : "Sticky";
+        title.Text = Data.Locked ? Loc.T("Sticky · 锁定") : "";
         title.Cursor = header.Cursor = Data.Locked ? Cursors.Default : Cursors.SizeAll;
         grip.Visible = !Data.Locked;
     }
@@ -517,6 +815,7 @@ class NoteWindow : Form {
                 editor.Select(match.Index,match.Length);
                 editor.SelectionFont = TextFont(i==2 ? "Consolas" : family,size,i==0 ? FontStyle.Bold : i==1 ? FontStyle.Italic : FontStyle.Regular);
             }
+            ((NoteEditor)editor).ApplyScriptFonts(TextFont);
         } finally {
             editor.Select(Math.Min(start,editor.TextLength),Math.Min(length,Math.Max(0,editor.TextLength-start)));
             if (editor.IsHandleCreated) { SendPoint(editor.Handle,0x4DE,IntPtr.Zero,ref scroll); SendMessage(editor.Handle,0xB,(IntPtr)1,IntPtr.Zero); editor.Invalidate(); }
@@ -543,7 +842,7 @@ class NoteWindow : Form {
         FollowSuspended=true;
         StopEdgeDock(); Data.Collapsed = true;
         if (bubble == null) bubble = new BubbleWindow(this);
-        bubble.TopMost = Data.Pinned; bubble.EnsureVisible(); bubble.Show(); Hide(); app.Changed();
+        bubble.TopMost = true; bubble.EnsureVisible(); Hide(); bubble.Show(); bubble.BringToFront(); app.Changed();
     }
     internal void Expand() { FollowSuspended=false; if (bubble != null) bubble.Hide(); Data.Collapsed = false; edgeHidden=false; if(edgeTab!=null) edgeTab.Hide(); EnsureVisible(); Show(); Activate(); if(Data.EdgeDock!=null) StartEdgeDock(); app.Changed(); }
     internal void HideNote() { FollowSuspended=true; StopEdgeDock(); if (bubble != null) bubble.Hide(); Hide(); }
@@ -553,19 +852,42 @@ class NoteWindow : Form {
             if (command == 0xF010 || command == 0xF000) return;
         }
         if(m.Msg==0x231) { edgeMoving=true; edgeEditing=false; }
+        if(m.Msg==0x214 && Data!=null && !Data.Locked) BeginLiveResize();
         base.WndProc(ref m);
-        if(m.Msg==0x232) { edgeMoving=false; FinishEdgeDrag(); }
+        if(m.Msg==0x84 && Data!=null && !Data.Locked) {
+            long packed=m.LParam.ToInt64(); Point point=PointToClient(new Point((short)(packed&0xFFFF),(short)((packed>>16)&0xFFFF)));
+            int hit=ResizeHitTest(point); if(hit!=1) m.Result=(IntPtr)hit;
+        }
+        if(m.Msg==0x232) { EndLiveResize(); edgeMoving=false; FinishEdgeDrag(); }
+    }
+    internal int ResizeHitTest(Point point) {
+        if(Data.Locked || !ClientRectangle.Contains(point)) return 1;
+        int edge=UiMetrics.Px(6),corner=UiMetrics.Px(20);
+        bool left=point.X<edge,right=point.X>=ClientSize.Width-edge,top=point.Y<edge,bottom=point.Y>=ClientSize.Height-edge;
+        if((left && point.Y<corner) || (top && point.X<corner)) return 13;
+        if((right && point.Y<corner) || (top && point.X>=ClientSize.Width-corner)) return 14;
+        if((left && point.Y>=ClientSize.Height-corner) || (bottom && point.X<corner)) return 16;
+        if((right && point.Y>=ClientSize.Height-corner) || (bottom && point.X>=ClientSize.Width-corner)) return 17;
+        return left?10:right?11:top?12:bottom?15:1;
     }
     internal static string NearestEdge(Rectangle r,Rectangle area) {
-        int top=Math.Abs(area.Top-r.Top),left=Math.Abs(area.Left-r.Left),right=Math.Abs(area.Right-r.Right);
-        int nearest=Math.Min(top,Math.Min(left,right)); if(nearest>18) return null;
-        return nearest==top?"top":nearest==left?"left":"right";
+        int top=Math.Abs(area.Top-r.Top),bottom=Math.Abs(area.Bottom-r.Bottom),left=Math.Abs(area.Left-r.Left),right=Math.Abs(area.Right-r.Right);
+        int nearest=Math.Min(Math.Min(top,bottom),Math.Min(left,right)); if(nearest>18) return null;
+        return nearest==top?"top":nearest==bottom?"bottom":nearest==left?"left":"right";
     }
     void FinishEdgeDrag() {
         if(!ready || Data.Locked) return;
         if(follower!=null) { follower.UpdateOffset(); return; }
-        Data.EdgeDock=NearestEdge(Bounds,Screen.FromRectangle(Bounds).WorkingArea);
+        Data.EdgeDock=Data.AutoScreenDock ? NearestEdge(Bounds,Screen.FromRectangle(Bounds).WorkingArea) : null;
         if(Data.EdgeDock!=null) StartEdgeDock(); else { StopEdgeDock(); TopMost=Data.Pinned; }
+        if(Data.EdgeDock==null && Data.AutoWindowDock) {
+            IntPtr target; Rectangle snapped;
+            if(WindowFollower.FindSnap(Bounds,out target,out snapped)) {
+                var follow=new WindowFollower(this,false);
+                if(follow.Attach(target)) { Location=snapped.Location; follower=follow; follow.UpdateOffset(); autoAttached=true; FollowSuspended=false; }
+                else follow.Dispose();
+            }
+        }
         CaptureBounds(); app.Changed();
     }
     void PositionEdge() {
@@ -575,30 +897,30 @@ class NoteWindow : Form {
             Rectangle area=Screen.FromRectangle(Bounds).WorkingArea; lastEdgeArea=area;
             Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
             int x=Math.Max(area.Left,Math.Min(Left,area.Right-Width)),y=Math.Max(area.Top,Math.Min(Top,area.Bottom-Height));
-            if(Data.EdgeDock=="top") y=area.Top; else if(Data.EdgeDock=="left") x=area.Left; else x=area.Right-Width;
+            if(Data.EdgeDock=="top") y=area.Top; else if(Data.EdgeDock=="bottom") y=area.Bottom-Height; else if(Data.EdgeDock=="left") x=area.Left; else x=area.Right-Width;
             Location=new Point(x,y);
             if(edgeTab==null) edgeTab=new EdgeTabWindow(this);
-            edgeTab.Bounds=Data.EdgeDock=="top"?new Rectangle(Left+Width/2-24,area.Top,48,9):new Rectangle(Data.EdgeDock=="left"?area.Left:area.Right-9,Top+Height/2-24,9,48);
+            edgeTab.SetTabBounds(Data.EdgeDock=="top" || Data.EdgeDock=="bottom" ? new Rectangle(Left+Width/2-20,Data.EdgeDock=="top"?area.Top:area.Bottom-6,40,6) : new Rectangle(Data.EdgeDock=="left"?area.Left:area.Right-6,Top+Height/2-20,6,40));
         } finally { edgeApplying=false; }
     }
     Point? motionOrigin;
-    void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } if(motionOrigin.HasValue) { Location=motionOrigin.Value; motionOrigin=null; } Opacity=1; }
+    void CancelFade() { if(motionTimer!=null) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; } if(motionOrigin.HasValue) { Location=motionOrigin.Value; motionOrigin=null; } ApplyOpacity(); }
     void Fade(bool show,Action finished,bool docking=false) {
         CancelFade();
         if(!SystemInformation.IsMenuAnimationEnabled) { if(show) Show(); if(finished!=null) finished(); return; }
         Point origin=Location; motionOrigin=origin;
-        int distance=docking ? -18 : (Data.EdgeDock=="top" ? Height:Width)+12;
+        int distance=docking ? -18 : (Data.EdgeDock=="top" || Data.EdgeDock=="bottom" ? Height:Width)+12;
         int dx=Data.EdgeDock=="left" ? -distance : Data.EdgeDock=="right" ? distance : 0;
-        int dy=Data.EdgeDock=="top" ? -distance : 0;
-        if(show) { Location=new Point(origin.X+dx,origin.Y+dy); Opacity=1; Show(); }
+        int dy=Data.EdgeDock=="top" ? -distance : Data.EdgeDock=="bottom" ? distance : 0;
+        if(show) { Location=new Point(origin.X+dx,origin.Y+dy); ApplyOpacity(); Show(); }
         var clock=System.Diagnostics.Stopwatch.StartNew();
         motionTimer=new System.Windows.Forms.Timer { Interval=16 };
         motionTimer.Tick+=delegate {
             double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(show ? (docking ? 460:300):360));
             double progress=show ? (docking ? (t>=1 ? 0:Math.Max(-12.0/Math.Max(1,Math.Abs(distance)),Math.Exp(-7*t)*Math.Cos(10*t))) : Math.Pow(1-t,3)) : t*t*(3-2*t);
             Location=new Point(origin.X+(int)(dx*progress),origin.Y+(int)(dy*progress));
-            Opacity=1;
-            if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Location=origin; motionOrigin=null; Opacity=1; }
+            ApplyOpacity();
+            if(t>=1) { motionTimer.Stop(); motionTimer.Dispose(); motionTimer=null; if(finished!=null) finished(); Location=origin; motionOrigin=null; ApplyOpacity(); }
         }; motionTimer.Start();
     }
     void BeginFollow(bool appMode) {
@@ -607,7 +929,9 @@ class NoteWindow : Form {
         follower=new WindowFollower(this,appMode);
         status.Text=Loc.T("请在 10 秒内切换到目标窗口"); Activate();
     }
+    bool autoAttached;
     internal void UnbindWindow() {
+        autoAttached=false;
         if(follower!=null) follower.Dispose(); follower=null;
         status.Text=Loc.T("自动保存"); TopMost=Data.Pinned;
         if(FollowingHidden && !FollowSuspended) { edgeHoverReveal=true; Show(); edgeHoverReveal=false; }
@@ -620,7 +944,7 @@ class NoteWindow : Form {
         if(FollowingHidden) { edgeHoverReveal=true; Show(); edgeHoverReveal=false; FollowingHidden=false; }
     }
     internal void DockTo(string edge) {
-        if(Data.Locked || (edge!="top" && edge!="left" && edge!="right")) return;
+        if(Data.Locked || (edge!="top" && edge!="bottom" && edge!="left" && edge!="right")) return;
         UnbindWindow(); Data.EdgeDock=edge; edgeEditing=false; StartEdgeDock(); app.Changed();
     }
     void StartEdgeDock() {
@@ -635,7 +959,7 @@ class NoteWindow : Form {
         Point point=Cursor.Position;
         if(edgeHidden) { if(edgeTab!=null && edgeTab.Visible && edgeTab.Bounds.Contains(point)) RevealEdge(); return; }
         if(!Visible) return;
-        if(Bounds.Contains(point) || Control.MouseButtons!=MouseButtons.None || (edgeEditing && ContainsFocus) || menu.Visible || (editor.ContextMenuStrip!=null && editor.ContextMenuStrip.Visible) || (ActiveForm!=null && ActiveForm!=this)) { edgeOutsideSince=null; return; }
+        if(Bounds.Contains(point) || Control.MouseButtons!=MouseButtons.None || (edgeEditing && ContainsFocus) || menu.Visible || appearanceMenu.Visible || (editor.ContextMenuStrip!=null && editor.ContextMenuStrip.Visible) || (ActiveForm!=null && ActiveForm!=this)) { edgeOutsideSince=null; return; }
         if(!edgeOutsideSince.HasValue) edgeOutsideSince=DateTime.UtcNow;
         if((DateTime.UtcNow-edgeOutsideSince.Value).TotalMilliseconds>=650) { PositionEdge(); edgeHidden=true; Fade(false,delegate { Hide(); edgeTab.Show(); }); edgeOutsideSince=null; }
     }
@@ -645,7 +969,7 @@ class NoteWindow : Form {
         edgeHoverReveal=true; TopMost=true; Fade(true,null); edgeHoverReveal=false; BringToFront();
     }
     internal void DetachEdge() { bool hidden=edgeHidden; Data.EdgeDock=null; StopEdgeDock(); TopMost=Data.Pinned; if(hidden) { Show(); Activate(); } app.Changed(); }
-    protected override void Dispose(bool disposing) { if (disposing) { if(follower!=null) follower.Dispose(); if(motionTimer!=null) motionTimer.Dispose(); if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (editor != null && editor.ContextMenuStrip != null) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); if(disposing) { foreach(Font font in textFonts.Values) font.Dispose(); textFonts.Clear(); } }
+    protected override void Dispose(bool disposing) { if (disposing) { if(follower!=null) follower.Dispose(); if(motionTimer!=null) motionTimer.Dispose(); if(edgeTimer!=null) edgeTimer.Dispose(); if(edgeTab!=null) edgeTab.Dispose(); if (menu != null) menu.Dispose(); if (appearanceMenu != null) appearanceMenu.Dispose(); if (editor != null && editor.ContextMenuStrip != null && editor.ContextMenuStrip != menu) editor.ContextMenuStrip.Dispose(); tips.Dispose(); if (bubble != null) bubble.Dispose(); } base.Dispose(disposing); if(disposing) { foreach(Font font in textFonts.Values) font.Dispose(); textFonts.Clear(); } }
 }
 
 
@@ -654,9 +978,16 @@ class EdgeTabWindow:Form {
     readonly ContextMenuStrip menu=new ContextMenuStrip();
     internal EdgeTabWindow(NoteWindow note) {
         FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false; TopMost=true; StartPosition=FormStartPosition.Manual;
-        BackColor=Color.FromArgb(28,59,54); AccessibleName=Loc.T("展开贴边便签"); Cursor=Cursors.Hand;
+        MinimumSize=new Size(1,1); AutoScaleMode=AutoScaleMode.None;
+        BackColor=Color.FromArgb(102,114,130); AccessibleName=Loc.T("展开贴边便签"); Cursor=Cursors.Hand;
         MouseEnter+=delegate { note.RevealEdge(); }; Click+=delegate { note.RevealEdge(); };
-        menu.Items.Add(Loc.T("取消贴边吸附"),null,delegate { note.DetachEdge(); }); ContextMenuStrip=menu;
+        menu.Items.Add(Loc.T("取消贴边吸附"),null,delegate { note.DetachEdge(); }); MenuDesign.Apply(menu); ContextMenuStrip=menu;
+    }
+    internal void SetTabBounds(Rectangle bounds) {
+        MaximumSize=Size.Empty; Bounds=bounds; MaximumSize=bounds.Size;
+        using(var path=NoteIconButton.Rounded(new RectangleF(0,0,Width,Height),2)) {
+            Region previous=Region; Region=new Region(path); if(previous!=null) previous.Dispose();
+        }
     }
     protected override void Dispose(bool disposing) { if(disposing) menu.Dispose(); base.Dispose(disposing); }
 }
@@ -668,15 +999,15 @@ class BubbleWindow : Form {
     readonly ContextMenuStrip menu;
     internal BubbleWindow(NoteWindow owner) {
         note = owner; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
-        StartPosition = FormStartPosition.Manual; Size = new Size(48,48);
-        BackColor = Color.Magenta; TransparencyKey = Color.Magenta; DoubleBuffered = true;
+        StartPosition = FormStartPosition.Manual; AutoScaleMode=AutoScaleMode.None; MinimumSize=new Size(1,1); MaximumSize=new Size(UiMetrics.Px(40),UiMetrics.Px(40)); Size = MaximumSize;
+        BackColor = Color.FromArgb(28,59,54); DoubleBuffered = true;
+        using(var path=NoteIconButton.Rounded(new RectangleF(0,0,Width,Height),Width*.24F)) Region=new Region(path);
         Location = note.Data.BallX == int.MinValue ? new Point(note.Right-48,note.Top) : new Point(note.Data.BallX,note.Data.BallY);
         AccessibleName = Loc.T("展开 Sticky 便签"); Cursor = Cursors.Hand;
         menu = new ContextMenuStrip();
-        menu.Items.Add(Loc.T("展开便签"), null, delegate { note.Expand(); });
         menu.Items.Add(Loc.T("关闭（保留内容）"), null, delegate { note.app.Save(); note.HideNote(); });
         menu.Items.Add(Loc.T("删除便签…"), null, delegate { note.app.Delete(note); });
-        ContextMenuStrip = menu;
+        MenuDesign.Apply(menu); ContextMenuStrip = menu;
         MouseDown += delegate(object sender, MouseEventArgs e) {
             if (e.Button != MouseButtons.Left) return;
             start = Cursor.Position; origin = Location; moved = false; Capture = true;
@@ -700,20 +1031,20 @@ class BubbleWindow : Form {
     }
     protected override void OnPaint(PaintEventArgs e) {
         base.OnPaint(e);
-        if(StickyBrand.Logo!=null) e.Graphics.DrawImage(StickyBrand.Logo,new Rectangle(3,3,42,42));
+        StickyBrand.Draw(e.Graphics,ClientRectangle);
     }
     protected override void Dispose(bool disposing) { if (disposing) menu.Dispose(); base.Dispose(disposing); }
 }
 
 
 static class Halftone {
-    internal static void Draw(Graphics graphics, Rectangle rect, Color ink, int pitch = 8) {
+    internal static void Draw(Graphics graphics, Rectangle rect, Color ink, int pitch = 16) {
         System.Drawing.Drawing2D.SmoothingMode previous = graphics.SmoothingMode;
         graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using (Brush backdrop = new SolidBrush(Color.FromArgb(6,8,14))) graphics.FillRectangle(backdrop,rect);
-        using (Brush dots = new SolidBrush(ink)) {
+        using (Brush backdrop = new SolidBrush(Color.FromArgb(14,17,28))) graphics.FillRectangle(backdrop,rect);
+        using (Brush dots = new SolidBrush(Color.FromArgb(65,ink))) {
             for (int y=pitch/2;y<rect.Height;y+=pitch) for (int x=pitch/2;x<rect.Width;x+=pitch) {
-                float radius=pitch*0.13F;
+                float radius=.65F;
                 graphics.FillEllipse(dots,rect.Left+x-radius,rect.Top+y-radius,radius*2,radius*2);
             }
         }
@@ -723,32 +1054,70 @@ static class Halftone {
 
 
 static class NoteMaterial {
-    static readonly Image Atlas=LoadAtlas();
-    static Image LoadAtlas() { try { return Image.FromFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Assets","material-brush-atlas.png")); } catch { return null; } }
     internal static Color BaseColor(Color pigment) { return Color.FromArgb((int)(pigment.R*.2+255*.8),(int)(pigment.G*.2+255*.8),(int)(pigment.B*.2+255*.8)); }
+    internal static Color SurfaceColor(string style,Color pigment) {
+        Color paper=style=="engraving" ? Color.FromArgb(244,240,230) : style=="rain" ? Color.FromArgb(226,240,239) : Color.FromArgb(236,237,250);
+        float amount=style=="engraving" ? .04F : style=="rain" ? .12F : .09F;
+        return Color.FromArgb((int)(paper.R*(1-amount)+pigment.R*amount),(int)(paper.G*(1-amount)+pigment.G*amount),(int)(paper.B*(1-amount)+pigment.B*amount));
+    }
     internal static void Draw(Graphics graphics,Rectangle rect,string style,Color? tint=null) {
         if(rect.Width<=0 || rect.Height<=0) return;
         Color pigment=tint ?? Color.Coral;
-        using(Brush fill=new SolidBrush(style=="frost"?Color.FromArgb(245,244,241):BaseColor(pigment))) graphics.FillRectangle(fill,rect);
-        if((style=="engraving" || style=="rain") && Atlas!=null) {
-            int half=Atlas.Width/2;
-            graphics.DrawImage(Atlas,rect,new Rectangle(style=="engraving"?0:half,0,half,Atlas.Height),GraphicsUnit.Pixel);
-            using(Brush tintWash=new SolidBrush(Color.FromArgb(style=="engraving"?12:38,pigment))) graphics.FillRectangle(tintWash,rect);
+        using(Brush fill=new SolidBrush(SurfaceColor(style,pigment))) graphics.FillRectangle(fill,rect);
+        if(style=="engraving") {
+            using(var line=new Pen(Color.FromArgb(24,91,78,59))) {
+                for(int y=rect.Top+5;y<rect.Bottom;y+=7) {
+                    graphics.DrawLine(line,rect.Left+3,y,rect.Left+11,y-4);
+                    graphics.DrawLine(line,rect.Right-11,y,rect.Right-3,y-4);
+                }
+            }
+        }
+        if(style=="rain") {
+            using(var wash=new SolidBrush(Color.FromArgb(32,pigment))) {
+                graphics.FillEllipse(wash,rect.Left-30,rect.Top,45,rect.Height);
+                graphics.FillEllipse(wash,rect.Right-10,rect.Top+30,30,rect.Height);
+            }
+            using(var wash=new SolidBrush(Color.FromArgb(28,81,168,156))) graphics.FillEllipse(wash,rect.Left,rect.Bottom-10,rect.Width,25);
         }
         if(style=="frost") {
             Rectangle band=new Rectangle(rect.Left,rect.Bottom-Math.Min(10,rect.Height),rect.Width,Math.Min(10,rect.Height));
             using(var fade=new System.Drawing.Drawing2D.LinearGradientBrush(band,Color.FromArgb(0,pigment),Color.FromArgb(90,pigment),90F)) graphics.FillRectangle(fade,band);
         }
         if(style=="bubble") {
-            using(Pen shine=new Pen(Color.FromArgb(210,Color.White),2.5F)) graphics.DrawLine(shine,rect.Left+12,rect.Top+3,rect.Right-12,rect.Top+3);
-            using(Pen shade=new Pen(Color.FromArgb(25,Color.Black),2F)) graphics.DrawLine(shade,rect.Left+12,rect.Bottom-2,rect.Right-12,rect.Bottom-2);
+            using(Pen shine=new Pen(Color.FromArgb(210,Color.White),1F)) graphics.DrawLine(shine,rect.Left+8,rect.Top+1,rect.Right-8,rect.Top+1);
+            using(Pen shade=new Pen(Color.FromArgb(35,pigment),1F)) graphics.DrawLine(shade,rect.Left+8,rect.Bottom-2,rect.Right-8,rect.Bottom-2);
         }
     }
 }
 
 static class StickyBrand {
-    internal static readonly Image Logo=Load();
-    static Image Load() { try { return Image.FromFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Assets","StickyIcon.png")); } catch { return null; } }
+    // Same 100-unit geometry and colors as macOS StickyLogo and Assets/StickyLogo.svg.
+    // Draw vectors directly at device resolution; no dependency on external PNG files.
+    internal static void Draw(Graphics g,Rectangle rect) {
+        var state=g.Save(); g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TranslateTransform(rect.Left,rect.Bottom); g.ScaleTransform(rect.Width/100F,-rect.Height/100F);
+        using(var ink=new SolidBrush(Color.FromArgb(28,59,54)))
+        using(var paper=new SolidBrush(Color.FromArgb(247,240,214)))
+        using(var fold=new SolidBrush(Color.FromArgb(194,166,102))) {
+            using(var path=NoteIconButton.Rounded(new RectangleF(0,0,100,100),24)) g.FillPath(ink,path);
+            using(var path=new System.Drawing.Drawing2D.GraphicsPath()) {
+                path.AddLine(32,79,68,79); path.AddBezier(68,79,73,79,76,76,76,71);
+                path.AddLine(76,71,76,38); path.AddLine(76,38,59,21); path.AddLine(59,21,32,21);
+                path.AddBezier(32,21,27,21,24,24,24,29); path.AddLine(24,29,24,71);
+                path.AddBezier(24,71,24,76,27,79,32,79); path.CloseFigure(); g.FillPath(paper,path);
+            }
+            using(var path=new System.Drawing.Drawing2D.GraphicsPath()) {
+                path.AddLine(59,21,59,32); path.AddBezier(59,32,59,36,61,38,65,38);
+                path.AddLine(65,38,76,38); path.CloseFigure(); g.FillPath(fold,path);
+            }
+            g.TranslateTransform(50,55); g.RotateTransform(-22.918F); g.TranslateTransform(-50,-55);
+            using(var path=NoteIconButton.Rounded(new RectangleF(42,64,16,6),3)) g.FillPath(ink,path);
+            g.FillRectangle(ink,46,53,8,13);
+            g.FillPolygon(ink,new PointF[]{new PointF(46,57),new PointF(40,51),new PointF(60,51),new PointF(54,57)});
+            using(var pen=new Pen(ink,3)) { pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round; g.DrawLine(pen,50,51,50,40); }
+        }
+        g.Restore(state);
+    }
 }
 
 sealed class WakeHotKey : NativeWindow, IDisposable {
@@ -782,12 +1151,43 @@ sealed class WindowFollower : IDisposable {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+    delegate bool EnumWindowProc(IntPtr window,IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowProc callback,IntPtr data);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowTextLength(IntPtr window);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
     static uint Pid(IntPtr window) { uint p; GetWindowThreadProcessId(window,out p); return p; }
     static bool Bounds(IntPtr window,out Rectangle bounds) {
         RECT r; bounds=Rectangle.Empty;
         if(!GetWindowRect(window,out r) || r.Right<=r.Left || r.Bottom<=r.Top) return false;
         bounds=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom); return true;
+    }
+    internal static bool SnapRectangle(Rectangle note,Rectangle target,out Rectangle snapped) {
+        snapped=note; int best=19; Point position=note.Location;
+        if(note.Bottom>target.Top+12 && note.Top<target.Bottom-12) {
+            int left=Math.Abs(note.Right-target.Left),right=Math.Abs(note.Left-target.Right);
+            if(left<best) { best=left; position=new Point(target.Left-note.Width,note.Top); }
+            if(right<best) { best=right; position=new Point(target.Right,note.Top); }
+        }
+        if(note.Right>target.Left+12 && note.Left<target.Right-12) {
+            int top=Math.Abs(note.Bottom-target.Top),bottom=Math.Abs(note.Top-target.Bottom);
+            if(top<best) { best=top; position=new Point(note.Left,target.Top-note.Height); }
+            if(bottom<best) { best=bottom; position=new Point(note.Left,target.Bottom); }
+        }
+        if(best>18) return false; snapped.Location=position; return true;
+    }
+    internal static bool FindSnap(Rectangle note,out IntPtr target,out Rectangle snapped) {
+        IntPtr found=IntPtr.Zero; Rectangle result=note;
+        uint own=(uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        EnumWindows(delegate(IntPtr window,IntPtr data) {
+            if(Pid(window)==own || !IsWindowVisible(window) || IsIconic(window) || GetWindowTextLength(window)==0) return true;
+            int cloaked=0; try { DwmGetWindowAttribute(window,14,out cloaked,4); } catch { }
+            if(cloaked!=0) return true;
+            Rectangle bounds,candidate;
+            if(!Bounds(window,out bounds) || bounds.Width<100 || bounds.Height<80 || !SnapRectangle(note,bounds,out candidate)) return true;
+            if(!Screen.FromRectangle(candidate).WorkingArea.Contains(candidate)) return true;
+            found=window; result=candidate; return false;
+        },IntPtr.Zero);
+        target=found; snapped=result; return found!=IntPtr.Zero;
     }
     internal WindowFollower(NoteWindow note,bool appMode) {
         this.note=note; this.appMode=appMode;
