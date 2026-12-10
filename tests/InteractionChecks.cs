@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
@@ -32,7 +32,7 @@ class InteractionChecks {
    foreach(string edge in new[]{"top","bottom","left","right"}) {
     note.DockTo(edge); Call(note,"CancelFade");
     var tab=(EdgeTabWindow)Field(note,"edgeTab"); var handle=tab.Handle;
-    Check(tab.Size==(edge=="top" || edge=="bottom"?new Size(40,6):new Size(6,40)),"Unexpected tab size: "+edge+" "+tab.Size);
+    Check(tab.Size==(edge=="top" || edge=="bottom"?new Size(UiMetrics.Px(tab.Owner??note,40),UiMetrics.Px(note,6)):new Size(UiMetrics.Px(note,6),UiMetrics.Px(note,40))),"Unexpected tab size: "+edge+" "+tab.Size);
     Check(NoteWindow.NearestEdge(note.Bounds,area)==edge,"Wrong screen edge "+edge);
     note.DetachEdge(); note.Location=new Point(area.Left+200,area.Top+200);
    }

@@ -52,6 +52,16 @@ jobs:
           & dist/FollowChecks.exe
           if ($LASTEXITCODE -ne 0) { throw 'Follow integration test failed' }
           Remove-Item Env:STICKY_DATA_DIRECTORY
+      - name: Test UI and per-window DPI
+        shell: pwsh
+        run: |
+          $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          foreach ($check in @('InteractionChecks', 'RenderingChecks', 'DpiChecks')) {
+            & $compiler /nologo /target:exe "/main:$check" /codepage:65001 "/out:dist/$check.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Xml.dll DesktopNotes.cs "tests\$check.cs"
+            if ($LASTEXITCODE -ne 0) { throw "$check compilation failed" }
+            & "./dist/$check.exe"
+            if ($LASTEXITCODE -ne 0) { throw "$check failed" }
+          }
       - name: Package Windows
         shell: pwsh
         run: |

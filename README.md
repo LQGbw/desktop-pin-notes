@@ -1,4 +1,4 @@
-# Sticky 桌面便签 · Desktop Sticky Notes for Windows & macOS
+﻿# Sticky 桌面便签 · Desktop Sticky Notes for Windows & macOS
 
 **Sticky 是适用于 Windows 和 macOS 的桌面便签与桌面备忘录工具。** 将待办事项、会议记录和学习笔记置顶显示，支持悬浮便签、屏幕贴边收起、Markdown 排版和本地自动保存，无需注册账号。
 
@@ -8,12 +8,12 @@ Sticky is a native desktop sticky notes app for **Windows and macOS**, with alwa
 
 ## 下载
 
-Windows 最新 UI 预览版为 **0.5.0.8（2026-12-09）**，Mac 保持 **0.5.0**。Windows 更新内容与验证限制见 [UI 预览版说明](UI-PREVIEW.md)。
+Windows 最新 UI 预览版为 **0.5.0.9（2026-12-10）**，Mac 保持 **0.5.0**。Windows 更新内容与验证限制见 [UI 预览版说明](UI-PREVIEW.md)。
 
 | 系统 | 最新更新包 | 要求 |
 | --- | --- | --- |
 | macOS | [Sticky Mac 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0-Mac-arm64.zip) | Apple 芯片，macOS 13+ |
-| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0.8-Windows-preview.zip) | Windows 10/11，.NET Framework 4.x |
+| Windows | [Sticky Windows 下载](https://github.com/LQGbw/desktop-pin-notes/raw/refs/heads/main/downloads/Sticky-0.5.0.9-Windows-preview.zip) | Windows 10/11，.NET Framework 4.x |
 
 项目平台需要登录；以上 GitHub 直链无需项目平台账号。
 
@@ -41,7 +41,7 @@ Windows 最新 UI 预览版为 **0.5.0.8（2026-12-09）**，Mac 保持 **0.5.0*
 | 吸附动效 | 贴边轻回弹；展开平滑滑出、不回弹；收起滑入边缘，遵循系统减少动画设置 |
 | 悬浮球 / Floating bubble | Mac 和 Windows 均支持，单击展开，可拖动 |
 | 便签样式 | Windows：经典纸条、点阵、水彩；Mac：经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张独立保存 |
-| Windows 外观面板 | 样式卡片、颜色色块、可视化选色器和 30%–100% 不透明度；界面按系统 DPI 绘制 |
+| Windows 外观面板 | 样式卡片、颜色色块、可视化选色器和 30%–100% 不透明度；跨屏时按窗口所在显示器 DPI 调整 |
 | Windows 自由缩放 | 新建默认 420×420 逻辑像素，四边四角可调整大小并保存 |
 | Markdown | `#` 至 `######` 标题、`**粗体**`、`*斜体*`、行内代码；保留原始标记 |
 | 语言 | 简体中文 / English，切换后重新打开生效 |
@@ -89,7 +89,11 @@ Windows 最新 UI 预览版为 **0.5.0.8（2026-12-09）**，Mac 保持 **0.5.0*
 
 ### Windows
 
-右键 →「吸附与跟随」→ **跟随这个窗口… / 跟随应用的当前窗口…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
+右键 →「吸附与跟随」→ **跟随这个窗口…**，在 10 秒内切换到目标窗口。不需要 Mac 的辅助功能权限。管理员权限窗口、特殊窗口及不同进程之间的跟随可能受限。
+
+屏幕和应用窗口的吸附方向自动识别：拖动便签靠近任意一条边后松手即可，不需要选择上、下、左、右。右键保留“拖到屏幕边缘时吸附”和“拖到窗口边缘时吸附”两个开关。手动跟随只绑定选定窗口，不会跳到同一应用的另一个窗口。
+
+Windows 支持逐窗口 DPI 变化处理：跨越 100%、150%、200% 缩放的显示器时，便签、工具栏、外观面板和悬浮球同步缩放。已用原生 DPI 消息进行回归测试，真实混合 DPI 双屏拖动与显示器热插拔仍待设备验证。
 
 ## Windows 自定义颜色怎么选？
 
