@@ -1,8 +1,8 @@
 ﻿# Sticky 桌面便签 · Desktop Sticky Notes for Windows & macOS
 
-**Sticky 是适用于 Windows 和 macOS 的桌面便签与桌面备忘录工具。** 将待办事项、会议记录和学习笔记置顶显示，支持悬浮便签、屏幕贴边收起、Markdown 排版和本地自动保存，无需注册账号。
+**Sticky 是适用于 Windows 和 macOS 的无广告桌面便签工具。** 核心操作是把便签拖到屏幕边缘吸附收起，需要时悬停展开。清爽界面支持置顶便签、悬浮球、透明度调节、Markdown 排版和本地自动保存，无需注册账号。
 
-Sticky is a native desktop sticky notes app for **Windows and macOS**, with always-on-top notes, screen-edge docking, floating bubbles, Markdown formatting and local autosave. No account or cloud service required.
+Sticky is a clean, ad-free desktop notes app for **Windows and macOS**. Drag a note to a screen edge to tuck it away, then hover to bring it back. Both platforms support always-on-top notes, floating bubbles, adjustable opacity, Markdown formatting and local autosave. No account or cloud service required.
 
 [项目介绍与下载](https://124.220.171.198/hub/desktop-notes/) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/LQGbw/desktop-pin-notes/issues)
 
@@ -40,6 +40,8 @@ Windows 最新 UI 预览版为 **0.5.0.9（2026-12-10）**，Mac 保持 **0.5.0*
 | 屏幕边缘吸附 / Edge docking | Windows 支持四边，Mac 支持顶部/左右；移开约 0.65 秒后收起，悬停展开 |
 | 吸附动效 | 贴边轻回弹；展开平滑滑出、不回弹；收起滑入边缘，遵循系统减少动画设置 |
 | 悬浮球 / Floating bubble | Mac 和 Windows 均支持，单击展开，可拖动 |
+| 透明度 / Opacity | Mac 和 Windows 均支持，每张便签可调 30%–100% |
+| 无广告 / Ad-free | 两端均不显示广告 |
 | 便签样式 | Windows：经典纸条、点阵、水彩；Mac：经典纸条、点阵、铅笔素描、水彩、泡泡玻璃；每张独立保存 |
 | Windows 外观面板 | 样式卡片、颜色色块、可视化选色器和 30%–100% 不透明度；跨屏时按窗口所在显示器 DPI 调整 |
 | Windows 自由缩放 | 新建默认 420×420 逻辑像素，四边四角可调整大小并保存 |
